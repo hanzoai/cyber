@@ -55,6 +55,8 @@ func run(args []string) error {
 		return runAudit(args[1:])
 	case "case":
 		return runCase(args[1:])
+	case "scan":
+		return runScan(args[1:])
 	case "doctor":
 		return runDoctor(args[1:])
 	case "version", "--version", "-v":
@@ -79,6 +81,7 @@ Commands:
   serve      Start HTTP/ZAP control plane (/v1/cyber/*, /mcp, /.well-known/openapi.json, /.well-known/zip/op/) and @hanzo/gui console
   mcp        Run Model Context Protocol server over stdio (default) or HTTP (--addr)
   audit      Verify offline SHA-256 hash-chained audit logs (JSONL files or SQLite store)
+  scan       Inventory hosts and a cluster, and show what is new, unexplained, exposed or unhealthy
   case       Keep a case ledger: events, evidence, custody, identities, affected parties, actions (open, add, read, verify, export)
   openapi    Print the OpenAPI 3.1 JSON specification derived from typed zip ops
   doctor     Verify SQLite driver, zip control surface, cyber-probe, web console, and Hanzo Router/Sandbox wiring

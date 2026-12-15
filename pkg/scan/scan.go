@@ -40,6 +40,15 @@ type Item struct {
 	Origin string `json:"origin"`
 	// Evidence says what the origin rests on, or why there is none.
 	Evidence string `json:"evidence"`
+	// Build is what is known of how it was built. It explains and never counts as an origin.
+	Build string `json:"build,omitempty"`
+}
+
+// Build is what a person's tooling found out about a program: the release that holds the
+// same file, or the source it names.
+type Build struct {
+	Kind   string `json:"kind"`
+	Detail string `json:"detail"`
 }
 
 // Key is what an item is across scans: the same thing with another digest is another thing.
@@ -73,6 +82,8 @@ type Known struct {
 	Approved []Approval
 	// Containers maps a container's id to its image, already judged.
 	Containers map[string]Item
+	// Builds is what is known of programs by digest.
+	Builds map[string]Build
 }
 
 func (k Known) approval(digest, owner string) (Approval, bool) {
@@ -155,7 +166,11 @@ func Read(name string, out []byte, k Known) (Host, error) {
 	}
 	judge := func(path string) (string, string, string) { return k.file(path, files, sealed) }
 	add := func(kind, name, digest, origin, evidence string) {
-		h.Items = append(h.Items, Item{h.Name, kind, name, digest, origin, evidence})
+		it := Item{Host: h.Name, Kind: kind, Name: name, Digest: digest, Origin: origin, Evidence: evidence}
+		if b, ok := k.Builds[digest]; ok && digest != "" {
+			it.Build, it.Evidence = b.Kind, evidence+"; "+b.Detail
+		}
+		h.Items = append(h.Items, it)
 	}
 	for p := range files {
 		o, why, d := judge(p)
@@ -313,7 +328,7 @@ func (k Known) Images(cs []Container) []Item {
 		if digest == "" {
 			name = c.Namespace + "/" + c.Name + " " + c.Image
 		}
-		it := Item{"cluster", "image", name, digest, Unexplained, "no pin or approval covers it"}
+		it := Item{Host: "cluster", Kind: "image", Name: name, Digest: digest, Origin: Unexplained, Evidence: "no pin or approval covers it"}
 		if digest == "" {
 			it.Evidence = "the cluster reports no registry digest for it"
 		} else if p, ok := k.Pins[digest]; ok && p.Published != "" {

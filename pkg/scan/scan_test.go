@@ -113,3 +113,10 @@ func TestThePercentageIsNeverRoundedUp(t *testing.T) {
 		t.Errorf("nothing seen reads as %d%%", p)
 	}
 }
+
+func TestHowItWasBuiltIsNotWhereItCameFrom(t *testing.T) {
+	k := Known{Builds: map[string]Build{odd: {"release", "same file as r v1"}}}
+	if i := host(t, k, "file\t/opt/a\t"+odd+"\t\t")["file /opt/a"]; i.Origin != Unexplained || i.Build != "release" || !strings.Contains(i.Evidence, "r v1") {
+		t.Errorf("%+v", i)
+	}
+}

@@ -37,6 +37,8 @@ type scanConfig struct {
 	Lock string `json:"lock"`
 	// Approved is the file a person keeps of third-party programs.
 	Approved string `json:"approved"`
+	// Builds is a file of what is known of programs by digest: {digest: {kind, detail}}.
+	Builds string `json:"builds"`
 	// RegistryLogin is a command that prints a password for ghcr.io, such as ["gh","auth","token"].
 	RegistryLogin []string `json:"registry_login"`
 	TimeoutSec    int      `json:"timeout_s"`
@@ -120,6 +122,15 @@ func runScan(args []string) error {
 		}
 		if err := json.Unmarshal(b, &known.Approved); err != nil {
 			return fmt.Errorf("%s: %w", cfg.Approved, err)
+		}
+	}
+	if cfg.Builds != "" {
+		b, err := os.ReadFile(expandHome(cfg.Builds))
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(b, &known.Builds); err != nil {
+			return fmt.Errorf("%s: %w", cfg.Builds, err)
 		}
 	}
 	snap := snapshot{At: time.Now().UTC().Format(time.RFC3339), Missed: map[string]string{}}
@@ -263,6 +274,26 @@ func summarize(w io.Writer, s snapshot, fresh []scan.Item, first bool, file stri
 				break
 			}
 			say("  %s", l)
+		}
+	}
+	built := map[string]map[string]bool{}
+	for _, i := range all {
+		if i.Build != "" {
+			if built[i.Build] == nil {
+				built[i.Build] = map[string]bool{}
+			}
+			built[i.Build][i.Digest] = true
+		}
+	}
+	if len(built) > 0 {
+		kinds := make([]string, 0, len(built))
+		for k := range built {
+			kinds = append(kinds, k)
+		}
+		slices.Sort(kinds)
+		say("\nPrograms whose build was looked into, by distinct file:")
+		for _, k := range kinds {
+			say("  %-16s%d", k, len(built[k]))
 		}
 	}
 	if first {

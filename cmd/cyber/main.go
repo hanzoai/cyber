@@ -12,7 +12,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -132,12 +134,22 @@ func buildApp(logger luxlog.Logger, store *control.Store, engine *control.Engine
 func normalizeHTTPAddr(addr string) string {
 	a := strings.TrimSpace(addr)
 	if a == "" {
-		a = ":8787"
+		a = "127.0.0.1:8787"
 	}
 	if strings.Contains(a, "://") {
 		return a
 	}
 	return "http://" + a
+}
+
+// loopback reports whether only this machine can reach addr.
+func loopback(addr string) bool {
+	u, err := url.Parse(normalizeHTTPAddr(addr))
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 func resolveWebDir(override string) string {
@@ -197,7 +209,7 @@ func mountWebConsole(app *zip.App, webDir string) {
 
 func runServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	addr := fs.String("addr", ":8787", "HTTP listen address (e.g. :8787 or http://127.0.0.1:8787)")
+	addr := fs.String("addr", "127.0.0.1:8787", "HTTP listen address; anything but this machine needs -standalone=false")
 	zapAddr := fs.String("zap-addr", "", "Optional ZAP binary transport address (e.g. :9653 or /tmp/cyber.sock)")
 	dataDir := fs.String("data-dir", defaultDataDir(), "Directory for SQLite control plane state")
 	webDirFlag := fs.String("web-dir", "", "Directory containing compiled @hanzo/gui web console (defaults to HANZO_CYBER_WEB_DIR or ./web/dist)")
@@ -205,6 +217,10 @@ func runServe(args []string) error {
 	model := fs.String("model", "", "Default Enso/Zen model (defaults to HANZO_CYBER_MODEL or enso-auto)")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+
+	if *standalone && !loopback(*addr) {
+		return fmt.Errorf("-standalone gives every caller this machine's org, so it needs a loopback -addr, not %q; pass -standalone=false to serve others", *addr)
 	}
 
 	dir := expandHome(*dataDir)

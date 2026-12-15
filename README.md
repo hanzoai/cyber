@@ -39,7 +39,6 @@ Key endpoints exposed by `cyber serve`:
 - `GET /` — standalone `@hanzo/gui` operator console (Overview, Mission Graph, Findings, Kai Approvals, Traffic, Chat, ATT&CK, CoA, Hardening, System & Doctor)
 - `GET /v1/cyber/health` — runtime liveness, Rust `cyber-probe`, Hanzo Router & microVM sandbox readiness
 - `GET /v1/cyber/dashboard` — engagement counts, severity breakdown, verbatim proof rate
-- `POST /v1/cyber/engagements/seed-demo` — load the synthetic MDTF tactical enclave lab dataset
 - `GET /v1/cyber/tasks/:id/graph` — autonomous reasoning DAG (`goal → intent → finding → kai gate`)
 - `POST /v1/cyber/findings/:id/verify` — verbatim substring proof verification against captured HTTP traffic
 - `POST /v1/cyber/approvals/:id/decide` — Kai risk-gated human approval decisions
@@ -47,8 +46,8 @@ Key endpoints exposed by `cyber serve`:
 - `GET /v1/cyber/llm`, `PUT /v1/cyber/llm`, `GET /v1/cyber/models` — runtime switching & live model discovery between **Local Private LLM** (Ollama, MLX, llama.cpp, LM Studio, DGX `hanzo-engine`, local router — zero egress & zero API key) and **Hanzo Cloud AI** (`https://api.hanzo.ai/v1` Enso/Zen models)
 - `GET /v1/cyber/audit` & `POST /v1/cyber/audit/verify` — credential-redacted, SHA-256 hash-chained audit trail & tamper verification
 - `POST /v1/cyber/chat` — multi-turn agentic tool-calling (`runRound: true`) & grounded operator chat via Local Private LLM or Hanzo Cloud AI
-- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (33 typed operations)
-- `POST /mcp` — native Model Context Protocol surface (33 typed tools)
+- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (32 typed operations)
+- `POST /mcp` — native Model Context Protocol surface (32 typed tools)
 
 ### 2b. Local private agentic mode vs. Hanzo Cloud AI
 

@@ -438,26 +438,6 @@ func init() {
 			"EngagementView.updatedAt":      "UpdatedAt is the last update timestamp in Unix milliseconds.",
 		},
 	})
-	zip.Describe("github.com/hanzoai/cyber/pkg/control POST /v1/cyber/engagements/seed-demo", zip.Doc{
-		Description: "Idempotently seeds a synthetic MDTF Tactical Enclave (Lab) engagement for testing and defense demonstrations.",
-		Fields: map[string]string{
-			"EngagementView.createdAt": "CreatedAt is the creation timestamp in Unix milliseconds.",
-			"EngagementView.id":        "ID uniquely identifies the engagement.",
-			"EngagementView.mode":      "Mode describes the execution posture (enclave, cloud, hybrid, airgap).",
-			"EngagementView.name":      "Name is the human-readable engagement title.",
-			"EngagementView.scope":     "Scope lists authorized hostnames, CIDRs, or environments.",
-			"EngagementView.status":    "Status is the engagement lifecycle state (active, paused, completed).",
-			"EngagementView.synthetic": "Synthetic marks lab/demonstration engagements using synthetic targets.",
-			"EngagementView.target":    "Target is the primary host, CIDR, or enclave under assessment.",
-			"EngagementView.updatedAt": "UpdatedAt is the last update timestamp in Unix milliseconds.",
-			"SeedDemoRes.approvals":    "Approvals is the number of Kai approval records seeded.",
-			"SeedDemoRes.engagement":   "Engagement is the seeded synthetic MDTF tactical enclave lab engagement.",
-			"SeedDemoRes.findings":     "Findings is the number of findings seeded.",
-			"SeedDemoRes.rules":        "Rules is the number of scope/intercept rules seeded.",
-			"SeedDemoRes.tasks":        "Tasks is the number of tasks seeded.",
-			"SeedDemoRes.traffic":      "Traffic is the number of captured HTTP traffic records seeded.",
-		},
-	})
 	zip.Describe("github.com/hanzoai/cyber/pkg/control POST /v1/cyber/findings", zip.Doc{
 		Description: "Records a security finding inside an authorized engagement.",
 		Fields: map[string]string{

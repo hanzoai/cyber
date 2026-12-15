@@ -77,7 +77,7 @@ func doReq(t *testing.T, app *zip.App, method, path, org, user string, body any)
 }
 
 func TestHealthAuthAndTenantIsolation(t *testing.T) {
-	app, _, _ := newTestApp(t, EngineConfig{})
+	app, store, _ := newTestApp(t, EngineConfig{})
 
 	// 1. Health is public.
 	code, body := doReq(t, app, http.MethodGet, "/v1/cyber/health", "", "", nil)
@@ -104,22 +104,14 @@ func TestHealthAuthAndTenantIsolation(t *testing.T) {
 		t.Fatalf("org-only dashboard = %d, want 401", code)
 	}
 
-	// 4. Seed synthetic MDTF demo for org "hanzo" (idempotent across repeated calls).
-	code, body = doReq(t, app, http.MethodPost, "/v1/cyber/engagements/seed-demo", "hanzo", "u_hanzo", nil)
-	if code != http.StatusCreated {
-		t.Fatalf("seed-demo = %d (%s), want 201", code, body)
-	}
-	var seeded SeedDemoRes
-	if err := json.Unmarshal(body, &seeded); err != nil {
-		t.Fatalf("unmarshal seed-demo: %v", err)
-	}
-	if !seeded.Engagement.Synthetic || seeded.Findings != 3 || seeded.Traffic != 3 || seeded.Rules != 3 || seeded.Approvals != 2 {
+	// 4. An org with records, filled twice to show that saving is idempotent.
+	seedLab(t, store, "hanzo", "u_hanzo")
+	if seeded := seedLab(t, store, "hanzo", "u_hanzo"); seeded.Findings != 3 || seeded.Traffic != 3 || seeded.Rules != 3 || seeded.Approvals != 2 {
 		t.Fatalf("unexpected seed counts: %+v", seeded)
 	}
-	// Second seed must remain idempotent.
-	code, _ = doReq(t, app, http.MethodPost, "/v1/cyber/engagements/seed-demo", "hanzo", "u_hanzo", nil)
-	if code != http.StatusCreated {
-		t.Fatalf("second seed-demo = %d, want 201", code)
+	// No route invents records.
+	if code, _ := doReq(t, app, http.MethodPost, "/v1/cyber/engagements/seed-demo", "hanzo", "u_hanzo", nil); code == http.StatusCreated {
+		t.Fatal("a route still writes invented records")
 	}
 	code, body = doReq(t, app, http.MethodGet, "/v1/cyber/engagements", "hanzo", "u_hanzo", nil)
 	var hanzoEngs EngagementList
@@ -391,17 +383,12 @@ func TestEndToEndCRUDVerbatimProofAndKaiGovernance(t *testing.T) {
 
 func TestOperatorChatOfflineAndMockRouter(t *testing.T) {
 	// 1. Offline grounded chat fallback.
-	app, _, _ := newTestApp(t, EngineConfig{})
+	app, store, _ := newTestApp(t, EngineConfig{})
 	const org, user = "hanzo", "operator@hanzo.ai"
 
-	code, body := doReq(t, app, http.MethodPost, "/v1/cyber/engagements/seed-demo", org, user, nil)
-	if code != http.StatusCreated {
-		t.Fatalf("seed-demo = %d (%s)", code, body)
-	}
-	var seeded SeedDemoRes
-	_ = json.Unmarshal(body, &seeded)
+	seeded := seedLab(t, store, org, user)
 
-	code, body = doReq(t, app, http.MethodPost, "/v1/cyber/chat", org, user, ChatSendReq{
+	code, body := doReq(t, app, http.MethodPost, "/v1/cyber/chat", org, user, ChatSendReq{
 		EngagementID: seeded.Engagement.ID,
 		Message:      "Summarize current findings and next verification step.",
 		Model:        "zen-max",
@@ -569,8 +556,8 @@ func TestZipProjectionsMCPOpenAPIAndOpCallPlane(t *testing.T) {
 			opCount++
 		}
 	}
-	if opCount != 33 {
-		t.Fatalf("expected 33 typed /v1/cyber operations in OpenAPI, got %d", opCount)
+	if opCount != 32 {
+		t.Fatalf("expected 32 typed /v1/cyber operations in OpenAPI, got %d", opCount)
 	}
 
 	// 2. MCP /mcp endpoint is live: initialize + tools/list + tools/call.
@@ -603,8 +590,8 @@ func TestZipProjectionsMCPOpenAPIAndOpCallPlane(t *testing.T) {
 
 	listRes := mcpCall(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	tools := listRes["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 33 {
-		t.Fatalf("MCP tools/list returned %d tools, want 33", len(tools))
+	if len(tools) != 32 {
+		t.Fatalf("MCP tools/list returned %d tools, want 32", len(tools))
 	}
 	healthToolName := zip.ID("GET", "/v1/cyber/health")
 	foundHealth := false

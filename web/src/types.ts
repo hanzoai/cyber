@@ -254,15 +254,6 @@ export interface CyberDoctorReport {
   checks: CyberDoctorCheck[];
 }
 
-export interface CyberSeedDemoResponse {
-  engagement: CyberEngagement;
-  tasks: number;
-  findings: number;
-  traffic: number;
-  approvals: number;
-  rules: number;
-}
-
 export type CyberLLMProvider = 'hanzo_cloud' | 'local_private' | 'offline_deterministic';
 
 export interface CyberLocalEndpoint {

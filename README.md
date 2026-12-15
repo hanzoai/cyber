@@ -44,10 +44,11 @@ Key endpoints exposed by `cyber serve`:
 - `POST /v1/cyber/approvals/:id/decide` — Kai risk-gated human approval decisions
 - `POST /v1/cyber/runs` — Kai + Rules-governed execution (native Rust `cyber-probe`, native HTTP/TLS/DNS tools, local `hanzo-gen`, or Hanzo Cloud `/v1/sandbox` microVM)
 - `GET /v1/cyber/llm`, `PUT /v1/cyber/llm`, `GET /v1/cyber/models` — runtime switching & live model discovery between **Local Private LLM** (Ollama, MLX, llama.cpp, LM Studio, DGX `hanzo-engine`, local router — zero egress & zero API key) and **Hanzo Cloud AI** (`https://api.hanzo.ai/v1` Enso/Zen models)
+- `/v1/cyber/cases`, `/cases/:case/{entries,verify,export}` (`cyber case`) — an append-only, hash-chained case ledger with CSV and JSON export. Keep the head it prints somewhere else: only that shows a ledger cut short or rebuilt
 - `GET /v1/cyber/audit` & `POST /v1/cyber/audit/verify` — credential-redacted, SHA-256 hash-chained audit trail & tamper verification
 - `POST /v1/cyber/chat` — multi-turn agentic tool-calling (`runRound: true`) & grounded operator chat via Local Private LLM or Hanzo Cloud AI
-- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (32 typed operations)
-- `POST /mcp` — native Model Context Protocol surface (32 typed tools)
+- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (38 typed operations)
+- `POST /mcp` — native Model Context Protocol surface (38 typed tools)
 
 ### 2b. Local private agentic mode vs. Hanzo Cloud AI
 

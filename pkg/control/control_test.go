@@ -556,8 +556,8 @@ func TestZipProjectionsMCPOpenAPIAndOpCallPlane(t *testing.T) {
 			opCount++
 		}
 	}
-	if opCount != 32 {
-		t.Fatalf("expected 32 typed /v1/cyber operations in OpenAPI, got %d", opCount)
+	if opCount != 38 {
+		t.Fatalf("expected 38 typed /v1/cyber operations in OpenAPI, got %d", opCount)
 	}
 
 	// 2. MCP /mcp endpoint is live: initialize + tools/list + tools/call.
@@ -590,8 +590,8 @@ func TestZipProjectionsMCPOpenAPIAndOpCallPlane(t *testing.T) {
 
 	listRes := mcpCall(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	tools := listRes["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 32 {
-		t.Fatalf("MCP tools/list returned %d tools, want 32", len(tools))
+	if len(tools) != 38 {
+		t.Fatalf("MCP tools/list returned %d tools, want 38", len(tools))
 	}
 	healthToolName := zip.ID("GET", "/v1/cyber/health")
 	foundHealth := false
@@ -696,6 +696,16 @@ func TestAuditHashChainTamperDetectionAndGovernedRun(t *testing.T) {
 	}
 
 	// 4. Simulate 1-byte tamper in SQLite and confirm immediate detection at seq=2.
+	if _, err := store.db.Exec(`UPDATE cyber_audit_events SET actor='x'`); err == nil {
+		t.Fatal("the store let an audit record be changed")
+	}
+	if _, err := store.db.Exec(`DELETE FROM cyber_audit_events`); err == nil {
+		t.Fatal("the store let audit records be deleted")
+	}
+	// Someone with the file can drop the guard; the chain still shows what they did.
+	if _, err := store.db.Exec(`DROP TRIGGER cyber_audit_no_update`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.db.Exec(`UPDATE cyber_audit_events SET payload_json = replace(payload_json, 'blocked', 'allowed') WHERE org=$1 AND engagement_id=$2 AND seq=2`, org, eng.ID); err != nil {
 		t.Fatalf("tamper SQL: %v", err)
 	}

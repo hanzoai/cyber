@@ -72,69 +72,70 @@ func auditCanonicalHash(org, engagementID string, seq int64, event, actor, paylo
 
 // AppendAuditEvent atomically appends a redacted, SHA-256 hash-chained audit record.
 func (s *Store) AppendAuditEvent(ctx context.Context, org, engagementID, event, actor string, payload map[string]any) (AuditEvent, error) {
-	if err := checkText(org, engagementID, event, actor); err != nil {
+	out, err := s.appendAudit(ctx, org, engagementID, actor, []auditDraft{{event, payload}})
+	if err != nil {
 		return AuditEvent{}, err
 	}
-	redacted := ocerrors.RedactMap(payload)
-	if redacted == nil {
-		redacted = map[string]any{}
-	}
-	rawPayload, err := ocerrors.CanonicalJSON(redacted)
-	if err != nil {
-		return AuditEvent{}, fmt.Errorf("encode audit payload: %w", err)
-	}
-	payloadJSON := string(rawPayload)
+	return out[0], nil
+}
 
+// auditDraft is an event not yet on a chain.
+type auditDraft struct {
+	event   string
+	payload map[string]any
+}
+
+// appendAudit puts the events on one chain in order: all of them, or none.
+func (s *Store) appendAudit(ctx context.Context, org, engagementID, actor string, drafts []auditDraft) ([]AuditEvent, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return AuditEvent{}, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var prevSeq int64
-	var prevHash string
-	row := tx.QueryRowContext(ctx,
+	var seq int64
+	prev := policy.GenesisHash
+	err = tx.QueryRowContext(ctx,
 		`SELECT seq, hash FROM cyber_audit_events WHERE org=$1 AND engagement_id=$2 ORDER BY seq DESC LIMIT 1`,
-		org, engagementID)
-	if err := row.Scan(&prevSeq, &prevHash); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			prevSeq = 0
-			prevHash = policy.GenesisHash
-		} else {
-			return AuditEvent{}, err
+		org, engagementID).Scan(&seq, &prev)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
+	out := make([]AuditEvent, 0, len(drafts))
+	for _, d := range drafts {
+		if err := checkText(org, engagementID, d.event, actor); err != nil {
+			return nil, err
 		}
-	}
-
-	seq := prevSeq + 1
-	createdAt := nowMS()
-	digest, err := auditCanonicalHash(org, engagementID, seq, event, actor, payloadJSON, prevHash, createdAt)
-	if err != nil {
-		return AuditEvent{}, fmt.Errorf("hash audit event: %w", err)
-	}
-
-	rec := AuditEvent{
-		ID:           genID("aud"),
-		Org:          org,
-		EngagementID: engagementID,
-		Seq:          seq,
-		Event:        event,
-		Actor:        actor,
-		Payload:      redacted,
-		PrevHash:     prevHash,
-		Hash:         digest,
-		CreatedAt:    createdAt,
-	}
-	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO cyber_audit_events (id,org,engagement_id,seq,event,actor,payload_json,prev_hash,hash,created_at)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		rec.ID, rec.Org, rec.EngagementID, rec.Seq, rec.Event, rec.Actor, payloadJSON, rec.PrevHash, rec.Hash, rec.CreatedAt,
-	); err != nil {
-		return AuditEvent{}, err
+		redacted := ocerrors.RedactMap(d.payload)
+		if redacted == nil {
+			redacted = map[string]any{}
+		}
+		raw, err := ocerrors.CanonicalJSON(redacted)
+		if err != nil {
+			return nil, fmt.Errorf("encode audit payload: %w", err)
+		}
+		seq++
+		rec := AuditEvent{ID: genID("aud"), Org: org, EngagementID: engagementID, Seq: seq, Event: d.event, Actor: actor,
+			Payload: redacted, PrevHash: prev, CreatedAt: nowMS()}
+		rec.Hash, err = auditCanonicalHash(org, engagementID, seq, d.event, actor, string(raw), prev, rec.CreatedAt)
+		if err != nil {
+			return nil, fmt.Errorf("hash audit event: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO cyber_audit_events (id,org,engagement_id,seq,event,actor,payload_json,prev_hash,hash,created_at)
+			 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			rec.ID, rec.Org, rec.EngagementID, rec.Seq, rec.Event, rec.Actor, string(raw), rec.PrevHash, rec.Hash, rec.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		prev = rec.Hash
+		out = append(out, rec)
 	}
 	if err := tx.Commit(); err != nil {
-		return AuditEvent{}, err
+		return nil, err
 	}
-	return rec, nil
+	return out, nil
 }
 
 // ListAuditEvents returns org-scoped audit events ordered chronologically by seq.

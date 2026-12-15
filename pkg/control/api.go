@@ -101,6 +101,12 @@ func Mount(app *zip.App, store *Store, engine *Engine, cfgs ...MountConfig) {
 	g.Post("/chat", o.sendChat, zip.WithStatus(http.StatusCreated))
 
 	g.Post("/runs", o.executeRun, zip.WithStatus(http.StatusCreated))
+	g.Get("/cases", o.listCases)
+	g.Post("/cases", o.openCase, zip.WithStatus(http.StatusCreated))
+	g.Get("/cases/:case/entries", o.readCase)
+	g.Post("/cases/:case/entries", o.addCase, zip.WithStatus(http.StatusCreated))
+	g.Post("/cases/:case/verify", o.verifyCase)
+	g.Post("/cases/:case/export", o.exportCase, zip.WithStatus(http.StatusCreated))
 	g.Get("/audit", o.listAudit)
 	g.Post("/audit/verify", o.verifyAudit)
 	g.Get("/llm", o.getLLMConfig)

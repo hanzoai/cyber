@@ -52,6 +52,9 @@ var caseKinds = map[string][]string{
 	"action":   {"by", "system"},
 	"rotation": {"name", "state"},
 	"question": {"state"},
+	// A person's decision on something a scan found, and the signature that makes it one.
+	"decision":  {"host", "item_kind", "item", "digest", "state", "batch"},
+	"signature": {"batch", "by", "items", "signature"},
 }
 
 var (

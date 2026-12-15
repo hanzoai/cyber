@@ -42,6 +42,14 @@ type scanConfig struct {
 	// RegistryLogin is a command that prints a password for ghcr.io, such as ["gh","auth","token"].
 	RegistryLogin []string `json:"registry_login"`
 	TimeoutSec    int      `json:"timeout_s"`
+	// Ledger is the directory of the store that keeps decisions.
+	Ledger string `json:"ledger"`
+	// Signers names who may decide, in ssh's allowed_signers format. Only root may write it.
+	Signers string `json:"signers"`
+	// Identity is a command that prints "identity: org/name" for who is signed in.
+	Identity []string `json:"identity"`
+	// Alert is a command that is given each alert on its stdin.
+	Alert []string `json:"alert"`
 }
 
 type snapshot struct {
@@ -83,6 +91,26 @@ func remote(ctx context.Context, target string, script []byte) ([]byte, error) {
 	return out, err
 }
 
+func readScanConfig(path string) (scanConfig, error) {
+	var cfg scanConfig
+	raw, err := os.ReadFile(expandHome(path))
+	if err != nil {
+		return cfg, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cfg); err != nil {
+		return cfg, fmt.Errorf("%s: %w", path, err)
+	}
+	if cfg.TimeoutSec == 0 {
+		cfg.TimeoutSec = 600
+	}
+	for n, d := range cfg.Declared {
+		cfg.Declared[n] = expandHome(d)
+	}
+	return cfg, nil
+}
+
 func runScan(args []string) error {
 	fs := flag.NewFlagSet("scan", flag.ContinueOnError)
 	conf := fs.String("config", filepath.Join(defaultDataDir(), "scan.json"), "what to scan")
@@ -91,21 +119,9 @@ func runScan(args []string) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	var cfg scanConfig
-	raw, err := os.ReadFile(expandHome(*conf))
+	cfg, err := readScanConfig(*conf)
 	if err != nil {
 		return err
-	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&cfg); err != nil {
-		return fmt.Errorf("%s: %w", *conf, err)
-	}
-	if cfg.TimeoutSec == 0 {
-		cfg.TimeoutSec = 600
-	}
-	for n, d := range cfg.Declared {
-		cfg.Declared[n] = expandHome(d)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(cfg.TimeoutSec)*time.Second)
 	defer cancel()

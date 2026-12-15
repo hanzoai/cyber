@@ -57,6 +57,12 @@ func run(args []string) error {
 		return runCase(args[1:])
 	case "scan":
 		return runScan(args[1:])
+	case "watch":
+		return runWatch(args[1:])
+	case "items":
+		return runItems(args[1:])
+	case "approve", "deny", "flag":
+		return runDecide(args[0], args[1:])
 	case "doctor":
 		return runDoctor(args[1:])
 	case "version", "--version", "-v":
@@ -82,6 +88,9 @@ Commands:
   mcp        Run Model Context Protocol server over stdio (default) or HTTP (--addr)
   audit      Verify offline SHA-256 hash-chained audit logs (JSONL files or SQLite store)
   scan       Inventory hosts and a cluster, and show what is new, unexplained, exposed or unhealthy
+  watch      Look at every host once, fast, and alert on a new key, admin, service, listener, tunnel or outbound SSH
+  items      List what scans and the watch found, with each one's state: pending, approved, denied or flagged
+  approve    Decide on exact items, signed with your own key (also: deny, flag)
   case       Keep a case ledger: events, evidence, custody, identities, affected parties, actions (open, add, read, verify, export)
   openapi    Print the OpenAPI 3.1 JSON specification derived from typed zip ops
   doctor     Verify SQLite driver, zip control surface, cyber-probe, web console, and Hanzo Router/Sandbox wiring

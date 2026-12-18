@@ -21,7 +21,7 @@ RUN RUSTFLAGS="-D warnings" cargo test --offline \
     && RUSTFLAGS="-D warnings" cargo build --release --offline
 
 # Stage 3: Build pure Go Hanzo Cyber control plane & MCP server
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go-builder
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src

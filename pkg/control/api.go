@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/zap-proto/zip"
+	"zap-proto.io/zip"
 )
 
 // MountConfig tunes tenant resolution and runtime metadata for Mount.
@@ -31,7 +31,7 @@ type MountConfig struct {
 // on app, exposing REST, OpenAPI 3.1, MCP (/mcp), and ZAP op-call (/.well-known/zip/op/)
 // projections from one typed Go handler surface.
 //
-//go:generate go run github.com/zap-proto/zip/cmd/zipdoc
+//go:generate go run zap-proto.io/zip/cmd/zipdoc
 func Mount(app *zip.App, store *Store, engine *Engine, cfgs ...MountConfig) {
 	if app == nil || store == nil {
 		return

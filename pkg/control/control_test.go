@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
 )
 
 var testCfg = zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true}

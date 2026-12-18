@@ -23,9 +23,9 @@ import (
 
 	"github.com/hanzoai/cyber/pkg/control"
 	"github.com/hanzoai/cyber/pkg/policy"
-	luxlog "github.com/luxfi/log"
-	"github.com/zap-proto/zip"
-	"github.com/zap-proto/zip/middleware"
+	luxlog "lux.network/log"
+	"zap-proto.io/zip"
+	"zap-proto.io/zip/middleware"
 )
 
 var version = "1.0.0-beta.4"

@@ -14,7 +14,7 @@ on:
       - "packaging/**"
       - "scripts/**"
       - "install.sh"
-      - ".github/workflows/image-smoke.yml"
+      - ".hanzo/workflows/image-smoke.yml"
 
 concurrency:
   group: image-smoke-${{ github.ref }}

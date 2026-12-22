@@ -2,16 +2,24 @@
 # `sudo -n` for reads when it is allowed. Command lines are never printed: they can hold secrets.
 export LC_ALL=C PATH=$PATH:/usr/local/bin:/usr/sbin:/sbin:/snap/bin:/opt/homebrew/bin:$HOME/.local/bin
 O=$(uname -s); S=; if sudo -n true 2>/dev/null; then S="sudo -n"; else echo "gap	root	no passwordless sudo: other users' processes and files are partly unseen"; fi
+export S
 put() { printf '%s' "$1"; shift; for a; do printf '\t%s' "$a"; done; echo; }
 sha() { if [ $O = Darwin ]; then $S shasum -a 256 "$1" 2>/dev/null; else $S sha256sum "$1" 2>/dev/null; fi | sed 's/^\\//' | cut -c1-64; }
 put host "$O" "$(uname -r)" "$(uname -m)"
 
 # files: reads paths, answers each one's hash and what the system's own records say of it.
 files() {
-  if [ $O = Darwin ]; then while IFS= read -r f; do case "$f" in *" (deleted)") put file "$f" "" "" deleted; continue;; esac; [ -f "$f" ] || continue; owner=; state=
-    if codesign --verify -R='anchor apple' "$f" 2>/dev/null; then owner=apple; state=ok
-    else t=$(codesign -dv "$f" 2>&1 | sed -n 's/^TeamIdentifier=//p'); if [ -n "$t" ] && [ "$t" != "not set" ]; then owner=team:$t; codesign --verify "$f" 2>/dev/null && state=ok || state=bad; fi; fi
-    put file "$f" "$(sha "$f")" "$owner" "$state"; done; return; fi
+  if [ $O = Darwin ]; then l=$(cat)
+    printf '%s\n' "$l" | grep ' (deleted)$' | while IFS= read -r f; do put file "$f" "" "" deleted; done
+    # Each file costs up to two codesign calls and a hash, and a developer's machine has
+    # thousands, so they are answered in parallel. One line is written per file, short
+    # enough that a pipe keeps it whole.
+    printf '%s\n' "$l" | grep -v ' (deleted)$' | tr '\n' '\0' | xargs -0 -P 8 -n 1 sh -c '
+      f=$1; [ -f "$f" ] || exit 0; owner=; state=
+      if codesign --verify -R="anchor apple" "$f" 2>/dev/null; then owner=apple; state=ok
+      else t=$(codesign -dv "$f" 2>&1 | sed -n "s/^TeamIdentifier=//p"); if [ -n "$t" ] && [ "$t" != "not set" ]; then owner=team:$t; codesign --verify "$f" 2>/dev/null && state=ok || state=bad; fi; fi
+      printf "file\t%s\t%s\t%s\t%s\n" "$f" "$($S shasum -a 256 "$f" 2>/dev/null | sed "s/^\\\\//" | cut -c1-64)" "$owner" "$state"' _
+    return; fi
   # One pass each over the package lists, the packages' md5sums and the files themselves.
   l=$(cat)
   printf '%s\n' "$l" | grep ' (deleted)$' | while IFS= read -r f; do put file "$f" "" "" deleted; done

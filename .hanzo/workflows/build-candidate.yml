@@ -17,7 +17,7 @@ env:
   STAGING_NAME: mitkox/opencyber-beta-candidates
 jobs:
   quality:
-    uses: ./.github/workflows/ci.yml
+    uses: ./.hanzo/workflows/ci.yml
     permissions:
       contents: read
   prepare:

@@ -180,7 +180,7 @@ func OpenStore(pathOrDir string) (*Store, error) {
 		} else {
 			dbPath = filepath.Join(p, "cyber.db")
 		}
-		if err := os.MkdirAll(filepath.Dir(dbPath), 0o750); err != nil {
+		if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 			return nil, fmt.Errorf("cyber store mkdir: %w", err)
 		}
 	}
@@ -188,6 +188,15 @@ func OpenStore(pathOrDir string) (*Store, error) {
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("open cyber sqlite %q: %w", dbPath, err)
+	}
+	if !isMemory {
+		// Made here, owner-only, so the driver never makes it with a wider mode.
+		f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("cyber store file: %w", err)
+		}
+		_ = f.Close()
 	}
 	// Single writer pool prevents SQLITE_BUSY under concurrent writes and keeps :memory: unified.
 	db.SetMaxOpenConns(1)
@@ -203,7 +212,7 @@ func OpenStore(pathOrDir string) (*Store, error) {
 	pragmas := []string{
 		"PRAGMA busy_timeout = 10000",
 		"PRAGMA foreign_keys = ON",
-		"PRAGMA synchronous = NORMAL",
+		"PRAGMA synchronous = FULL",
 	}
 	if !isMemory {
 		pragmas = append([]string{"PRAGMA journal_mode = WAL"}, pragmas...)
@@ -391,6 +400,8 @@ CREATE TABLE IF NOT EXISTS cyber_audit_events (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_cyber_audit_org_eng_seq ON cyber_audit_events(org, engagement_id, seq);
 CREATE INDEX IF NOT EXISTS ix_cyber_audit_org_eng ON cyber_audit_events(org, engagement_id, seq ASC);
+CREATE TRIGGER IF NOT EXISTS cyber_audit_no_update BEFORE UPDATE ON cyber_audit_events BEGIN SELECT RAISE(ABORT, 'audit records are never changed'); END;
+CREATE TRIGGER IF NOT EXISTS cyber_audit_no_delete BEFORE DELETE ON cyber_audit_events BEGIN SELECT RAISE(ABORT, 'audit records are never deleted'); END;
 
 CREATE TABLE IF NOT EXISTS cyber_settings (
   org        TEXT NOT NULL,

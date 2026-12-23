@@ -1,7 +1,14 @@
 # Hanzo Cyber
 
 **Autonomous security operations runtime, MCP server, Rust scanner, and operator console.**  
-Live at **[cyber.hanzo.ai](https://cyber.hanzo.ai)** · Source at **[github.com/hanzoai/cyber](https://github.com/hanzoai/cyber)**.
+Runs locally: `cyber serve` hosts the API and console on `127.0.0.1:8787`.
+Source at **[github.com/hanzoai/cyber](https://github.com/hanzoai/cyber)** (a mirror; the forge is canonical).
+
+> `cyber.hanzo.ai` does **not** serve this runtime yet. `deploy/hanzo-up/` declares the
+> intended home — an IngressRoute for that host onto `cyber-control:8787` — but it has
+> never been applied, and the declaration still names a stale image and the wrong source
+> repository. Until a build is published and reconciled, that hostname answers from
+> somewhere else and `/v1/cyber/health` returns 404 there.
 
 > Use Hanzo Cyber only against systems you own or are explicitly authorized to test.
 > Every network probe and tool action is fail-closed on explicit Rules of Engagement scope.
@@ -39,16 +46,59 @@ Key endpoints exposed by `cyber serve`:
 - `GET /` — standalone `@hanzo/gui` operator console (Overview, Mission Graph, Findings, Kai Approvals, Traffic, Chat, ATT&CK, CoA, Hardening, System & Doctor)
 - `GET /v1/cyber/health` — runtime liveness, Rust `cyber-probe`, Hanzo Router & microVM sandbox readiness
 - `GET /v1/cyber/dashboard` — engagement counts, severity breakdown, verbatim proof rate
-- `POST /v1/cyber/engagements/seed-demo` — load the synthetic MDTF tactical enclave lab dataset
 - `GET /v1/cyber/tasks/:id/graph` — autonomous reasoning DAG (`goal → intent → finding → kai gate`)
 - `POST /v1/cyber/findings/:id/verify` — verbatim substring proof verification against captured HTTP traffic
 - `POST /v1/cyber/approvals/:id/decide` — Kai risk-gated human approval decisions
 - `POST /v1/cyber/runs` — Kai + Rules-governed execution (native Rust `cyber-probe`, native HTTP/TLS/DNS tools, local `hanzo-gen`, or Hanzo Cloud `/v1/sandbox` microVM)
 - `GET /v1/cyber/llm`, `PUT /v1/cyber/llm`, `GET /v1/cyber/models` — runtime switching & live model discovery between **Local Private LLM** (Ollama, MLX, llama.cpp, LM Studio, DGX `hanzo-engine`, local router — zero egress & zero API key) and **Hanzo Cloud AI** (`https://api.hanzo.ai/v1` Enso/Zen models)
+- `/v1/cyber/cases`, `/cases/:case/{entries,verify,export}` (`cyber case`) — an append-only, hash-chained case ledger with CSV and JSON export. Keep the head it prints somewhere else: only that shows a ledger cut short or rebuilt
 - `GET /v1/cyber/audit` & `POST /v1/cyber/audit/verify` — credential-redacted, SHA-256 hash-chained audit trail & tamper verification
 - `POST /v1/cyber/chat` — multi-turn agentic tool-calling (`runRound: true`) & grounded operator chat via Local Private LLM or Hanzo Cloud AI
-- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (33 typed operations)
-- `POST /mcp` — native Model Context Protocol surface (33 typed tools)
+- `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (38 typed operations)
+- `POST /mcp` — native Model Context Protocol surface (38 typed tools)
+
+### 2a. Defensive monitoring: where everything came from, and what is new
+
+`cyber scan`, `cyber watch` and `cyber case` read hosts and a cluster and change nothing.
+Both scripts are sent over stdin and never printed: a command line can hold a secret.
+
+```json
+// ~/.hanzo/cyber/scan.json
+{
+  "hosts": [
+    {"name": "this-machine", "ssh": ""},
+    {"name": "web-01",       "ssh": "ops@web-01"},
+    {"name": "iis-01",       "ssh": "ops@iis-01", "windows": true}
+  ],
+  "cluster": "web-01",
+  "declared": {"universe": "~/work/hanzoai/universe"},
+  "approved": "~/.hanzo/cyber/approved.json",
+  "ledger":   "~/.hanzo/cyber/ledger",
+  "timeout_s": 600
+}
+```
+
+A host with `"windows": true` is read with PowerShell instead of `sh`; everything else is
+the same. Every file, process, service, scheduled task, autorun entry, listener and image
+gets exactly one origin, with the evidence for it:
+
+| Origin | What it rests on |
+| --- | --- |
+| `os` | the host's own package record, an Apple signature, or a Microsoft Authenticode signature |
+| `declared` | a digest pinned in a declaration repository that a registry also serves |
+| `vendor` | an approval a person signed, by exact SHA-256, Apple team, or Windows publisher |
+| `unexplained` | everything else — nothing is given the benefit of the doubt, and percentages round down |
+
+```sh
+cyber scan                      # full inventory; what is new, unexplained, exposed, unhealthy
+cyber watch                     # seconds, not minutes: a new key, admin, service, listener or tunnel
+cyber items --origin unexplained
+cyber approve --item <id>       # signed with your own key, onto the hash-chained ledger
+```
+
+On Windows a service is defined in the registry rather than in a file, so the service
+binary is hashed and judged and the configuration around it is not. The collector says so
+with a `gap` line rather than implying it was checked.
 
 ### 2b. Local private agentic mode vs. Hanzo Cloud AI
 

@@ -12,7 +12,6 @@ that org. The control plane never guesses or accepts an org in the request body.
 ./scripts/dev-local.sh                       # control plane -> DGX hanzo-engine
 OPENCYBER_STATE_DB=/tmp/opencyber-control.db \
   OPENCYBER_CONTROL_URL=http://127.0.0.1:8787 \
-  .venv/bin/python scripts/seed-demo.py      # demo engagement (idempotent)
 node scripts/screenshot-all.mjs              # 54 console screenshots
 ```
 

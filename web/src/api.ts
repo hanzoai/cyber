@@ -23,7 +23,6 @@ import type {
   CyberModelList,
   CyberNodeKind,
   CyberRuleAction,
-  CyberSeedDemoResponse,
   CyberSeverity,
   CyberTask,
   CyberTaskGraph,
@@ -177,12 +176,6 @@ export const cyberApi = {
     request<CyberEngagement>('/engagements', {
       method: 'POST',
       body: JSON.stringify(input),
-    }),
-
-  seedDemo: () =>
-    request<CyberSeedDemoResponse>('/engagements/seed-demo', {
-      method: 'POST',
-      body: JSON.stringify({}),
     }),
 
   listTasks: (engagementId?: string) =>

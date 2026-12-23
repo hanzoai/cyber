@@ -26,7 +26,7 @@ export function HardeningView({ hardening }: { hardening: CyberHardening | null 
       {checks.length === 0 ? (
         <EmptyNotice
           title="No hardening checks evaluated"
-          detail="Select or seed an engagement to compute enclave governance controls and verification readiness."
+          detail="Select an engagement to compute enclave governance controls and verification readiness."
         />
       ) : (
         checks.map((chk) => (

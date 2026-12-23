@@ -183,7 +183,7 @@ jobs:
         for digest in "$PLATFORM_DIGEST" "$INDEX_DIGEST"; do
           reference="${REGISTRY}/${IMAGE_NAME}@${digest}"
           skopeo inspect --authfile "$RUNNER_TEMP/anonymous/auth.json" "docker://${reference}"
-          cosign verify "$reference" --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/publish-container.yml@${GITHUB_REF}" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          cosign verify "$reference" --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.hanzo/workflows/publish-container.yml@${GITHUB_REF}" --certificate-oidc-issuer https://token.actions.githubusercontent.com
           gh attestation verify "oci://${reference}" --repo "$GITHUB_REPOSITORY"
         done
         export DOCKER_CONFIG="$RUNNER_TEMP/anonymous"

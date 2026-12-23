@@ -3,7 +3,6 @@ import { useScheme, write as writeAppearance } from '@hanzo/appearance';
 import { Input, XStack, YStack } from '@hanzo/gui';
 import { Button, Text } from '@hanzo/ui';
 import {
-  FlaskConical,
   Moon,
   Plus,
   RefreshCw,
@@ -236,19 +235,6 @@ export function App() {
       setChatMessages(msgs);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    setBusy('seed');
-    setError(null);
-    try {
-      const res = await cyberApi.seedDemo();
-      await refresh(res.engagement.id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
     }
   };
 
@@ -546,15 +532,6 @@ export function App() {
           </Button>
           <Button
             size="sm"
-            variant="outline"
-            disabled={busy === 'seed'}
-            onClick={() => void handleSeedDemo()}
-          >
-            <FlaskConical size={14} aria-hidden />
-            {busy === 'seed' ? 'Seeding…' : 'Seed MDTF lab'}
-          </Button>
-          <Button
-            size="sm"
             variant="ghost"
             onClick={() => writeAppearance({ theme: scheme === 'dark' ? 'light' : 'dark' })}
           >
@@ -715,15 +692,10 @@ export function App() {
               </Text>
             </XStack>
             <Text fontSize="$3" color="$soft" maxW={640}>
-              Create an authorized engagement with explicit Rules of Engagement scope, load the
-              synthetic MDTF Tactical Enclave lab dataset, or configure your Hanzo IAM connection
-              in System & doctor.
+              Create an authorized engagement with explicit Rules of Engagement scope, or
+              configure your Hanzo IAM connection in System & doctor.
             </Text>
             <XStack gap="$2" flexWrap="wrap">
-              <Button size="sm" disabled={busy === 'seed'} onClick={() => void handleSeedDemo()}>
-                <FlaskConical size={14} aria-hidden />
-                Load synthetic MDTF lab
-              </Button>
               <Button size="sm" variant="outline" onClick={() => setShowNewEng(true)}>
                 <Plus size={14} aria-hidden />
                 Create engagement

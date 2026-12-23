@@ -24,11 +24,7 @@ import (
 
 // scanConfig says what to scan and what an origin may rest on.
 type scanConfig struct {
-	Hosts []struct {
-		Name string `json:"name"`
-		// SSH is user@host, or empty for this machine.
-		SSH string `json:"ssh"`
-	} `json:"hosts"`
+	Hosts []scanHost `json:"hosts"`
 	// Cluster is the host whose kubectl is asked, or empty for none.
 	Cluster string `json:"cluster"`
 	// Declared maps the name a declaration repository is cited by to its directory.
@@ -74,14 +70,44 @@ const podTemplate = `{{range .items}}{{$n:=.metadata.namespace}}{{$p:=.metadata.
 
 var sshTarget = regexp.MustCompile(`^[a-zA-Z0-9][\w.-]*(@[\w.-]+)?$`)
 
+// scanHost is one machine to read.
+type scanHost struct {
+	Name string `json:"name"`
+	// SSH is user@host, or empty for this machine.
+	SSH string `json:"ssh"`
+	// Windows says the host has no sh, so it is read with PowerShell instead.
+	Windows bool `json:"windows"`
+}
+
+// script answers the collector or watcher this host can actually run.
+func (h scanHost) script(posix, windows []byte) []byte {
+	if h.Windows {
+		return windows
+	}
+	return posix
+}
+
+// winShell reads the script from stdin and runs nothing else; -NoProfile so a profile
+// cannot add output, -NonInteractive so nothing can stop and wait for a person.
+const winShell = "powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command -"
+
 // remote runs a script on a host with nothing but the script on its stdin.
-func remote(ctx context.Context, target string, script []byte) ([]byte, error) {
-	c := exec.CommandContext(ctx, "nice", "-n", "19", "sh", "-s")
-	if target != "" {
-		if !sshTarget.MatchString(target) {
-			return nil, fmt.Errorf("%q is not user@host", target)
+func remote(ctx context.Context, h scanHost, script []byte) ([]byte, error) {
+	var c *exec.Cmd
+	switch {
+	case h.SSH == "" && h.Windows:
+		c = exec.CommandContext(ctx, "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-")
+	case h.SSH == "":
+		c = exec.CommandContext(ctx, "nice", "-n", "19", "sh", "-s")
+	default:
+		if !sshTarget.MatchString(h.SSH) {
+			return nil, fmt.Errorf("%q is not user@host", h.SSH)
 		}
-		c = exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", target, "nice -n 19 sh -s")
+		run := "nice -n 19 sh -s"
+		if h.Windows {
+			run = winShell
+		}
+		c = exec.CommandContext(ctx, "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", h.SSH, run)
 	}
 	c.Stdin = bytes.NewReader(script)
 	out, err := c.Output()
@@ -157,7 +183,11 @@ func runScan(args []string) error {
 		if h.Name != cfg.Cluster || cfg.Cluster == "" {
 			continue
 		}
-		out, err := remote(ctx, h.SSH, []byte("PATH=$PATH:/usr/local/bin:/snap/bin:$HOME/.local/bin\nkubectl get pods -A -o go-template='"+podTemplate+"'\n"))
+		ask := "PATH=$PATH:/usr/local/bin:/snap/bin:$HOME/.local/bin\nkubectl get pods -A -o go-template='" + podTemplate + "'\n"
+		if h.Windows {
+			ask = "kubectl get pods -A -o go-template='" + podTemplate + "'\n"
+		}
+		out, err := remote(ctx, h, []byte(ask))
 		if err != nil {
 			snap.Missed["cluster"] = err.Error()
 			break
@@ -190,7 +220,7 @@ func runScan(args []string) error {
 	hashes := map[string][]string{}
 	for _, h := range cfg.Hosts {
 		wg.Go(func() {
-			out, err := remote(ctx, h.SSH, scan.Collector())
+			out, err := remote(ctx, h, h.script(scan.Collector(), scan.WindowsCollector()))
 			var got scan.Host
 			if err == nil {
 				got, err = scan.Read(h.Name, out, known)

@@ -137,11 +137,15 @@ func runWatch(args []string) error {
 		wg.Go(func() {
 			c, cancel := context.WithTimeout(ctx, *per)
 			defer cancel()
-			script := scan.Watcher()
+			script := h.script(scan.Watcher(), scan.WindowsWatcher())
 			if h.Name == cfg.Cluster {
-				script = append([]byte("PODS=1\n"), script...)
+				set := []byte("PODS=1\n")
+				if h.Windows {
+					set = []byte("$env:PODS=1\n")
+				}
+				script = append(set, script...)
 			}
-			raw, err := remote(c, h.SSH, script)
+			raw, err := remote(c, h, script)
 			if err == nil {
 				got[i].items, err = scan.ReadWatch(h.Name, raw)
 			}

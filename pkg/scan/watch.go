@@ -13,8 +13,14 @@ import (
 //go:embed watch.sh
 var watcher []byte
 
+//go:embed watch.ps1
+var watcherWindows []byte
+
 // Watcher is the fast read-only script: the few facts that show an intrusion.
 func Watcher() []byte { return bytes.Clone(watcher) }
+
+// WindowsWatcher is the same check in PowerShell, for a host that has no sh.
+func WindowsWatcher() []byte { return bytes.Clone(watcherWindows) }
 
 // ReadWatch turns the fast script's output into items. They carry no origin: whether one
 // is wanted is a person's decision, not something the host can say. A run that did not
@@ -25,7 +31,8 @@ func ReadWatch(host string, out []byte) ([]Item, error) {
 	in := bufio.NewScanner(bytes.NewReader(out))
 	in.Buffer(make([]byte, 64*1024), 1<<20)
 	for in.Scan() {
-		f := strings.Split(in.Text(), "\t")
+		// PowerShell ends a line with CR LF; left alone the CR lands in the digest.
+		f := strings.Split(strings.TrimSuffix(in.Text(), "\r"), "\t")
 		switch {
 		case f[0] == "item" && len(f) == 4 && f[1] != "" && f[2] != "":
 			items = append(items, Item{Host: host, Kind: f[1], Name: f[2], Digest: f[3]})

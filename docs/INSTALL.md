@@ -13,6 +13,11 @@ terms. Public publication and broader distribution require separate approval.
 
 OpenCyber Harness is Linux/POSIX only. There is no PyPI package and no Windows-native install path.
 
+This is about the harness and its container. The `cyber` binary is separate: it builds for
+macOS and Linux, and `cyber scan` and `cyber watch` read a Windows host over SSH with
+PowerShell (`"windows": true` in `scan.json`). Reading a Windows host does not require
+installing anything on it.
+
 | Path | Best for | Requirements | What you get |
 | --- | --- | --- | --- |
 | Published private preview | Invited beta testing today | Native Linux amd64 Docker engine, Bash, Python 3 and the complete release download | Full toolkit, browser and offline assets; launcher-created offline container and persistent volume |

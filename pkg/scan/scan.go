@@ -19,8 +19,14 @@ import (
 //go:embed collect.sh
 var collector []byte
 
+//go:embed collect.ps1
+var collectorWindows []byte
+
 // Collector is the read-only script a host runs. It writes tab-separated facts.
 func Collector() []byte { return bytes.Clone(collector) }
+
+// WindowsCollector is the same inventory in PowerShell, for a host that has no sh.
+func WindowsCollector() []byte { return bytes.Clone(collectorWindows) }
 
 // Origins, the only four there are.
 const (
@@ -65,9 +71,11 @@ type Pin struct {
 // Approval is one entry of the file a person keeps of third-party programs.
 type Approval struct {
 	Name string `json:"name"`
-	// SHA256 approves one exact file. Team approves what an Apple developer team signed.
-	SHA256 string `json:"sha256,omitempty"`
-	Team   string `json:"team,omitempty"`
+	// SHA256 approves one exact file. Team approves what an Apple developer team signed,
+	// Publisher what a Windows Authenticode publisher signed.
+	SHA256    string `json:"sha256,omitempty"`
+	Team      string `json:"team,omitempty"`
+	Publisher string `json:"publisher,omitempty"`
 	// By and Why are required: an approval is somebody's decision.
 	By  string `json:"by"`
 	Why string `json:"why"`
@@ -91,7 +99,9 @@ func (k Known) approval(digest, owner string) (Approval, bool) {
 		if a.By == "" || a.Why == "" {
 			continue
 		}
-		if a.SHA256 != "" && a.SHA256 == digest || a.Team != "" && owner == "team:"+a.Team {
+		if a.SHA256 != "" && a.SHA256 == digest ||
+			a.Team != "" && owner == "team:"+a.Team ||
+			a.Publisher != "" && owner == "publisher:"+a.Publisher {
 			return a, true
 		}
 	}
@@ -145,7 +155,8 @@ func Read(name string, out []byte, k Known) (Host, error) {
 		return ""
 	}
 	for in.Scan() {
-		r := strings.Split(in.Text(), "\t")
+		// PowerShell ends a line with CR LF; left alone the CR lands in the last field.
+		r := strings.Split(strings.TrimSuffix(in.Text(), "\r"), "\t")
 		rows = append(rows, r)
 		switch r[0] {
 		case "host":
@@ -259,6 +270,8 @@ func (k Known) file(path string, files map[string]fact, sealed bool) (origin, wh
 		return OS, "package " + f.owner[5:] + "; its md5 matches this host's package record", f.digest
 	case f.state == "ok" && f.owner == "apple":
 		return OS, "signed by Apple", f.digest
+	case f.state == "ok" && f.owner == "microsoft":
+		return OS, "signed by Microsoft", f.digest
 	}
 	if p, ok := k.Pins[f.digest]; ok && f.digest != "" {
 		if p.Published != "" {

@@ -50,6 +50,49 @@ Key endpoints exposed by `cyber serve`:
 - `GET /.well-known/openapi.json` — live OpenAPI 3.1 specification (38 typed operations)
 - `POST /mcp` — native Model Context Protocol surface (38 typed tools)
 
+### 2a. Defensive monitoring: where everything came from, and what is new
+
+`cyber scan`, `cyber watch` and `cyber case` read hosts and a cluster and change nothing.
+Both scripts are sent over stdin and never printed: a command line can hold a secret.
+
+```json
+// ~/.hanzo/cyber/scan.json
+{
+  "hosts": [
+    {"name": "this-machine", "ssh": ""},
+    {"name": "web-01",       "ssh": "ops@web-01"},
+    {"name": "iis-01",       "ssh": "ops@iis-01", "windows": true}
+  ],
+  "cluster": "web-01",
+  "declared": {"universe": "~/work/hanzoai/universe"},
+  "approved": "~/.hanzo/cyber/approved.json",
+  "ledger":   "~/.hanzo/cyber/ledger",
+  "timeout_s": 600
+}
+```
+
+A host with `"windows": true` is read with PowerShell instead of `sh`; everything else is
+the same. Every file, process, service, scheduled task, autorun entry, listener and image
+gets exactly one origin, with the evidence for it:
+
+| Origin | What it rests on |
+| --- | --- |
+| `os` | the host's own package record, an Apple signature, or a Microsoft Authenticode signature |
+| `declared` | a digest pinned in a declaration repository that a registry also serves |
+| `vendor` | an approval a person signed, by exact SHA-256, Apple team, or Windows publisher |
+| `unexplained` | everything else — nothing is given the benefit of the doubt, and percentages round down |
+
+```sh
+cyber scan                      # full inventory; what is new, unexplained, exposed, unhealthy
+cyber watch                     # seconds, not minutes: a new key, admin, service, listener or tunnel
+cyber items --origin unexplained
+cyber approve --item <id>       # signed with your own key, onto the hash-chained ledger
+```
+
+On Windows a service is defined in the registry rather than in a file, so the service
+binary is hashed and judged and the configuration around it is not. The collector says so
+with a `gap` line rather than implying it was checked.
+
 ### 2b. Local private agentic mode vs. Hanzo Cloud AI
 
 Hanzo Cyber runs **100% locally with zero cloud egress** or connects to **Hanzo Cloud AI (`api.hanzo.ai`)** — switchable at startup via environment variables or at runtime in the console under **System & doctor → AI model & provider** (`PUT /v1/cyber/llm`):

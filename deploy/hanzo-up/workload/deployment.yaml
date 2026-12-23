@@ -15,7 +15,14 @@ spec:
     spec:
       containers:
         - name: control
-          image: ghcr.io/hanzoai/opencyber-control:1.0.0-beta.1
+          image: ghcr.io/hanzoai/cyber:1.0.0-beta.4
+          args:
+            - serve
+            - --addr
+            - 0.0.0.0:8787
+            - --data-dir
+            - /workspace
+            - --standalone=false
           ports:
             - containerPort: 8787
           env:
@@ -39,9 +46,9 @@ spec:
                   key: hanzo-token
           readinessProbe:
             httpGet:
-              path: /v1/health
+              path: /v1/cyber/health
               port: 8787
           livenessProbe:
             httpGet:
-              path: /v1/health
+              path: /v1/cyber/health
               port: 8787

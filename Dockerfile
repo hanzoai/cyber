@@ -86,4 +86,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD ["cyber", "doctor", "--data-dir", "/workspace", "--json"]
 
 ENTRYPOINT ["cyber"]
-CMD ["serve", "--addr", "0.0.0.0:8787", "--data-dir", "/workspace"]
+CMD ["serve", "--addr", "0.0.0.0:8787", "--data-dir", "/workspace", "--standalone=false"]

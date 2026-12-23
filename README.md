@@ -2,13 +2,13 @@
 
 **Autonomous security operations runtime, MCP server, Rust scanner, and operator console.**  
 Runs locally: `cyber serve` hosts the API and console on `127.0.0.1:8787`.
-Source at **[github.com/hanzoai/cyber](https://github.com/hanzoai/cyber)** (a mirror; the forge is canonical).
+Source at **[factory.hanzo.ai/hanzoai/cyber](https://factory.hanzo.ai/hanzoai/cyber)** (canonical Factory; mirrored to **[github.com/hanzoai/cyber](https://github.com/hanzoai/cyber)**).
 
 > `cyber.hanzo.ai` does **not** serve this runtime yet. `deploy/hanzo-up/` declares the
-> intended home — an IngressRoute for that host onto `cyber-control:8787` — but it has
-> never been applied, and the declaration still names a stale image and the wrong source
-> repository. Until a build is published and reconciled, that hostname answers from
-> somewhere else and `/v1/cyber/health` returns 404 there.
+> intended home — an IngressRoute for that host onto `cyber-control:8787` using
+> `ghcr.io/hanzoai/cyber:1.0.0-beta.4` from Factory `hanzoai/cyber` — but it has not
+> been reconciled in the cluster yet. Until reconciled via GitOps, that hostname answers
+> from elsewhere and `/v1/cyber/health` returns 404 there.
 
 > Use Hanzo Cyber only against systems you own or are explicitly authorized to test.
 > Every network probe and tool action is fail-closed on explicit Rules of Engagement scope.

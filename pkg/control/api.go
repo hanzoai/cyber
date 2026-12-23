@@ -57,6 +57,16 @@ func Mount(app *zip.App, store *Store, engine *Engine, cfgs ...MountConfig) {
 		}
 	}
 
+	if !cfg.Standalone {
+		app.Use(zip.H(func(c *zip.Ctx) error {
+			p := c.Path()
+			if p == "/mcp" || strings.HasPrefix(p, "/mcp/") {
+				return requireIdentity(c)
+			}
+			return c.Continue()
+		}))
+	}
+
 	g := app.Group("/v1/cyber").Tag("cyber")
 	o := ops{
 		store:      store,
@@ -67,53 +77,74 @@ func Mount(app *zip.App, store *Store, engine *Engine, cfgs ...MountConfig) {
 	}
 
 	g.Get("/health", o.health)
-	g.Get("/dashboard", o.dashboard)
 
-	g.Get("/engagements", o.listEngagements)
-	g.Post("/engagements", o.createEngagement, zip.WithStatus(http.StatusCreated))
+	p := g
+	if !cfg.Standalone {
+		p = g.Group("", requireIdentity)
+	}
 
-	g.Get("/tasks", o.listTasks)
-	g.Post("/tasks", o.createTask, zip.WithStatus(http.StatusCreated))
-	g.Get("/tasks/:id/graph", o.getTaskGraph)
-	g.Post("/tasks/:id/nodes", o.addGraphNode, zip.WithStatus(http.StatusCreated))
+	p.Get("/dashboard", o.dashboard)
 
-	g.Get("/findings", o.listFindings)
-	g.Post("/findings", o.createFinding, zip.WithStatus(http.StatusCreated))
-	g.Patch("/findings/:id", o.updateFinding)
-	g.Post("/findings/:id/verify", o.verifyFinding)
+	p.Get("/engagements", o.listEngagements)
+	p.Post("/engagements", o.createEngagement, zip.WithStatus(http.StatusCreated))
 
-	g.Get("/traffic", o.listTraffic)
-	g.Post("/traffic", o.recordTraffic, zip.WithStatus(http.StatusCreated))
+	p.Get("/tasks", o.listTasks)
+	p.Post("/tasks", o.createTask, zip.WithStatus(http.StatusCreated))
+	p.Get("/tasks/:id/graph", o.getTaskGraph)
+	p.Post("/tasks/:id/nodes", o.addGraphNode, zip.WithStatus(http.StatusCreated))
 
-	g.Get("/approvals", o.listApprovals)
-	g.Post("/approvals", o.submitApproval, zip.WithStatus(http.StatusCreated))
-	g.Post("/approvals/:id/decide", o.decideApproval)
+	p.Get("/findings", o.listFindings)
+	p.Post("/findings", o.createFinding, zip.WithStatus(http.StatusCreated))
+	p.Patch("/findings/:id", o.updateFinding)
+	p.Post("/findings/:id/verify", o.verifyFinding)
 
-	g.Get("/intercept/rules", o.listRules)
-	g.Post("/intercept/rules", o.createRule, zip.WithStatus(http.StatusCreated))
-	g.Delete("/intercept/rules/:id", o.deleteRule)
+	p.Get("/traffic", o.listTraffic)
+	p.Post("/traffic", o.recordTraffic, zip.WithStatus(http.StatusCreated))
 
-	g.Get("/attack", o.attackMatrix)
-	g.Get("/coa", o.courseOfAction)
-	g.Get("/hardening", o.hardeningPosture)
+	p.Get("/approvals", o.listApprovals)
+	p.Post("/approvals", o.submitApproval, zip.WithStatus(http.StatusCreated))
+	p.Post("/approvals/:id/decide", o.decideApproval)
 
-	g.Get("/chat", o.listChat)
-	g.Post("/chat", o.sendChat, zip.WithStatus(http.StatusCreated))
+	p.Get("/intercept/rules", o.listRules)
+	p.Post("/intercept/rules", o.createRule, zip.WithStatus(http.StatusCreated))
+	p.Delete("/intercept/rules/:id", o.deleteRule)
 
-	g.Post("/runs", o.executeRun, zip.WithStatus(http.StatusCreated))
-	g.Get("/cases", o.listCases)
-	g.Post("/cases", o.openCase, zip.WithStatus(http.StatusCreated))
-	g.Get("/cases/:case/entries", o.readCase)
-	g.Post("/cases/:case/entries", o.addCase, zip.WithStatus(http.StatusCreated))
-	g.Post("/cases/:case/verify", o.verifyCase)
-	g.Post("/cases/:case/export", o.exportCase, zip.WithStatus(http.StatusCreated))
-	g.Get("/audit", o.listAudit)
-	g.Post("/audit/verify", o.verifyAudit)
-	g.Get("/llm", o.getLLMConfig)
-	g.Put("/llm", o.updateLLMConfig)
-	g.Get("/models", o.listModels)
+	p.Get("/attack", o.attackMatrix)
+	p.Get("/coa", o.courseOfAction)
+	p.Get("/hardening", o.hardeningPosture)
 
-	g.Get("/tools", o.listTools)
+	p.Get("/chat", o.listChat)
+	p.Post("/chat", o.sendChat, zip.WithStatus(http.StatusCreated))
+
+	p.Post("/runs", o.executeRun, zip.WithStatus(http.StatusCreated))
+	p.Get("/cases", o.listCases)
+	p.Post("/cases", o.openCase, zip.WithStatus(http.StatusCreated))
+	p.Get("/cases/:case/entries", o.readCase)
+	p.Post("/cases/:case/entries", o.addCase, zip.WithStatus(http.StatusCreated))
+	p.Post("/cases/:case/verify", o.verifyCase)
+	p.Post("/cases/:case/export", o.exportCase, zip.WithStatus(http.StatusCreated))
+	p.Get("/audit", o.listAudit)
+	p.Post("/audit/verify", o.verifyAudit)
+	p.Get("/llm", o.getLLMConfig)
+	p.Put("/llm", o.updateLLMConfig)
+	p.Get("/models", o.listModels)
+
+	p.Get("/tools", o.listTools)
+}
+
+func hasTenantIdentity(c *zip.Ctx) bool {
+	if strings.TrimSpace(c.User()) == "" {
+		return false
+	}
+	org := strings.TrimSpace(c.Org())
+	return org != "" && len(org) <= zip.MaxOrgLen
+}
+
+func requireIdentity(c *zip.Ctx) error {
+	if !hasTenantIdentity(c) {
+		return zip.ErrUnauthorized("X-Org-Id and X-User-Id identity headers are required")
+	}
+	return c.Continue()
 }
 
 type ops struct {

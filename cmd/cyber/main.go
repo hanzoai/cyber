@@ -118,6 +118,50 @@ func expandHome(p string) string {
 	return p
 }
 
+var trustedCORSOrigins = map[string]bool{
+	"https://cyber.hanzo.ai": true,
+	"https://hanzo.app":      true,
+	"https://hanzo.ai":       true,
+}
+
+func isAllowedCORSOrigin(origin string, standalone bool) bool {
+	if origin == "" {
+		return false
+	}
+	if trustedCORSOrigins[origin] {
+		return true
+	}
+	if !standalone {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return false
+	}
+	host := u.Hostname()
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
+}
+
+func cyberCORS(standalone bool) zip.Handler {
+	const (
+		allowMethods = "GET,POST,PUT,DELETE,PATCH,OPTIONS"
+		allowHeaders = "Content-Type,Authorization,X-Org-Id,X-User-Id,X-Request-Id"
+	)
+	return func(c *zip.Ctx) error {
+		origin := c.Header("Origin")
+		if isAllowedCORSOrigin(origin, standalone) {
+			c.SetHeader("Access-Control-Allow-Origin", origin)
+			c.SetHeader("Vary", "Origin")
+		}
+		c.SetHeader("Access-Control-Allow-Methods", allowMethods)
+		c.SetHeader("Access-Control-Allow-Headers", allowHeaders)
+		if c.Method() == http.MethodOptions {
+			return c.NoContent(http.StatusNoContent)
+		}
+		return c.Continue()
+	}
+}
+
 func buildApp(logger luxlog.Logger, store *control.Store, engine *control.Engine, standalone bool) *zip.App {
 	app := zip.New(zip.Config{
 		AppName:               "cyber",
@@ -135,10 +179,7 @@ func buildApp(logger luxlog.Logger, store *control.Store, engine *control.Engine
 	app.Use(
 		zip.H(middleware.Recover()),
 		zip.H(middleware.RequestID()),
-		zip.H(middleware.CORS(middleware.CORSConfig{
-			AllowOrigins: []string{"*"},
-			AllowHeaders: []string{"Content-Type", "Authorization", "X-Org-Id", "X-User-Id", "X-Request-Id"},
-		})),
+		zip.H(cyberCORS(standalone)),
 	)
 	control.Mount(app, store, engine, control.MountConfig{
 		Standalone: standalone,

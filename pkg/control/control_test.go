@@ -718,3 +718,135 @@ func TestAuditHashChainTamperDetectionAndGovernedRun(t *testing.T) {
 		t.Fatalf("expected tamper detection at seq=2, got %+v", rep)
 	}
 }
+
+func TestAuthBeforeBodyValidationAndMCPGatingInNonStandaloneMode(t *testing.T) {
+	app, _, _ := newTestApp(t, EngineConfig{Standalone: false}, MountConfig{Standalone: false})
+
+	// 1. Public discovery & health endpoints remain 200 without identity headers.
+	for _, path := range []string{"/v1/cyber/health", "/.well-known/openapi.json"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		resp, err := app.Test(req, testCfg)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("unauthenticated GET %s = %d (%s), want 200", path, resp.StatusCode, b)
+		}
+	}
+
+	// 2. Unauthenticated POST/PUT requests with empty, malformed, or schema-invalid JSON
+	// must fail with 401 BEFORE JSON decoding or struct validation (never 400).
+	protectedWrites := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/v1/cyber/engagements"},
+		{http.MethodPost, "/v1/cyber/tasks"},
+		{http.MethodPost, "/v1/cyber/findings"},
+		{http.MethodPost, "/v1/cyber/traffic"},
+		{http.MethodPost, "/v1/cyber/approvals"},
+		{http.MethodPost, "/v1/cyber/intercept/rules"},
+		{http.MethodPost, "/v1/cyber/chat"},
+		{http.MethodPost, "/v1/cyber/runs"},
+		{http.MethodPost, "/v1/cyber/cases"},
+		{http.MethodPut, "/v1/cyber/llm"},
+	}
+	payloads := []struct {
+		name string
+		body string
+	}{
+		{"empty", ""},
+		{"empty_object", "{}"},
+		{"malformed_json", "{not-json"},
+	}
+	for _, ep := range protectedWrites {
+		for _, p := range payloads {
+			req := httptest.NewRequest(ep.method, ep.path, strings.NewReader(p.body))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := app.Test(req, testCfg)
+			if err != nil {
+				t.Fatalf("%s %s (%s): %v", ep.method, ep.path, p.name, err)
+			}
+			b, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("unauthenticated %s %s (%s) = %d (%s), want 401", ep.method, ep.path, p.name, resp.StatusCode, b)
+			}
+		}
+		// Org-only without X-User-Id must also fail with 401 before body validation.
+		req := httptest.NewRequest(ep.method, ep.path, strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(zip.HeaderOrg, "hanzo")
+		resp, err := app.Test(req, testCfg)
+		if err != nil {
+			t.Fatalf("%s %s (org-only): %v", ep.method, ep.path, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("org-only %s %s = %d (%s), want 401", ep.method, ep.path, resp.StatusCode, b)
+		}
+	}
+
+	// Confirm validation still runs after authentication (authenticated {} -> 400).
+	code, body := doReq(t, app, http.MethodPost, "/v1/cyber/engagements", "hanzo", "u_hanzo", map[string]any{})
+	if code != http.StatusBadRequest {
+		t.Fatalf("authenticated invalid POST /v1/cyber/engagements = %d (%s), want 400", code, body)
+	}
+
+	// 3. POST /mcp must require identity headers in non-standalone mode for ALL methods
+	// (initialize, tools/list, tools/call).
+	mcpPayloads := []struct {
+		name string
+		body string
+	}{
+		{"initialize", `{"jsonrpc":"2.0","id":1,"method":"initialize"}`},
+		{"tools/list", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`},
+		{"tools/call", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"` + zip.ID("GET", "/v1/cyber/health") + `","arguments":{}}}`},
+	}
+	for _, mp := range mcpPayloads {
+		// Unauthenticated -> 401.
+		req := httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(mp.body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := app.Test(req, testCfg)
+		if err != nil {
+			t.Fatalf("unauthenticated POST /mcp (%s): %v", mp.name, err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated POST /mcp (%s) = %d (%s), want 401", mp.name, resp.StatusCode, b)
+		}
+
+		// Org-only -> 401.
+		req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(mp.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(zip.HeaderOrg, "hanzo")
+		resp, err = app.Test(req, testCfg)
+		if err != nil {
+			t.Fatalf("org-only POST /mcp (%s): %v", mp.name, err)
+		}
+		b, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("org-only POST /mcp (%s) = %d (%s), want 401", mp.name, resp.StatusCode, b)
+		}
+
+		// Authenticated -> 200.
+		req = httptest.NewRequest(http.MethodPost, "/mcp", strings.NewReader(mp.body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(zip.HeaderOrg, "hanzo")
+		req.Header.Set(zip.HeaderUser, "u_hanzo")
+		resp, err = app.Test(req, testCfg)
+		if err != nil {
+			t.Fatalf("authenticated POST /mcp (%s): %v", mp.name, err)
+		}
+		b, _ = io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("authenticated POST /mcp (%s) = %d (%s), want 200", mp.name, resp.StatusCode, b)
+		}
+	}
+}

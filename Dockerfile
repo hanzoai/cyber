@@ -6,7 +6,16 @@ WORKDIR /src/web
 RUN corepack enable && corepack prepare pnpm@12 --activate
 COPY web/package.json web/pnpm-workspace.yaml web/tsconfig.json web/gui.config.ts web/index.html ./
 COPY web/pnpm-lock.yaml* ./
-RUN pnpm install --prefer-offline
+# The scopes are pinned here rather than by copying web/.npmrc: .dockerignore excludes
+# every .npmrc on purpose, next to .ssh and .netrc, because that file is where npm
+# credentials live and none of them belong in a build context. Setting the two scopes
+# explicitly gets the determinism without carrying a credential-shaped file in. Without
+# it the image builds only where the builder's npm configuration already happens to be
+# right, and fails with a 404 tarball anywhere that points @hanzo at a registry which
+# does not serve it.
+RUN pnpm config set @hanzo:registry https://registry.npmjs.org/ \
+ && pnpm config set @hanzogui:registry https://registry.npmjs.org/ \
+ && pnpm install --prefer-offline
 COPY web/scripts ./scripts
 COPY web/src ./src
 RUN pnpm run typecheck && pnpm run test && pnpm run build

@@ -165,7 +165,7 @@ The container runs as non-root UID/GID `65532` and bundles `cyber`, `cyber-probe
 2. **Verbatim proof verification** — Findings can be cryptographically bound to captured HTTP exchanges; exact quotes are verified against response headers/body.
 3. **Kai risk-gated approvals** — High-risk tool invocations require explicit operator approval (`approved`, `always_allow`, or `denied`) governed by Rules of Engagement intercept guardrails.
 4. **Untrusted target data** — Banners, responses, and scanner artifacts are marked untrusted data and strictly redacted for secrets.
-5. **Hanzo IAM & microVM isolation** — Production deployments at `https://cyber.hanzo.ai` authenticate via Hanzo IAM (`hanzo.id`), route inference through Enso (`https://api.hanzo.ai`) to Zen models, and isolate active tooling in Hanzo `/v1/sandbox` microVMs.
+5. **Hanzo IAM & microVM isolation** — Production deployments at `https://cyber.hanzo.ai` authenticate via Hanzo IAM (`https://hanzo.ai`), route inference through Enso (`https://api.hanzo.ai`) to Zen models, and isolate active tooling in Hanzo `/v1/sandbox` microVMs.
 
 ## Development
 

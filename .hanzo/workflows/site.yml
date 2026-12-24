@@ -1,0 +1,88 @@
+name: site
+
+# cyber.hanzo.ai is a Factory-native static SPA served from the Hanzo Sites
+# plane at s3://hanzo-sites/hanzo/cyber, backed by hanzo-cloud
+# (https://api.hanzo.ai/v1/cyber/*) and Hanzo IAM (https://hanzo.ai).
+#
+#   pnpm --dir web run build -> web/dist (sourcemaps stripped)
+#     -> hanzoai/ci/.github/actions/site@v1 (slug: cyber)
+#
+# The publish mechanics live once in hanzoai/ci (bin/site): KMS reads the
+# deploy token, cloud issues a prefix-scoped presigned POST grant, files upload
+# directly to s3://hanzo-sites/hanzo/cyber, and completion prunes stale keys.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.hanzo/workflows/site.yml'
+  workflow_dispatch:
+
+concurrency:
+  # Never cancel a publish in flight: a half-uploaded prefix is a broken site.
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  site:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: [linux-amd64]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Typecheck and unit tests
+        run: |
+          pnpm --dir web run typecheck
+          pnpm --dir web run test
+
+      - name: Build static SPA
+        env:
+          CYBER_API_BASE: https://api.hanzo.ai
+          CYBER_IAM_HOST: https://hanzo.ai
+          CYBER_ENSO_HOST: https://api.hanzo.ai
+        run: |
+          set -euo pipefail
+          pnpm --dir web run build
+          # Strip external sourcemaps before publishing to s3://hanzo-sites/hanzo/cyber.
+          find web/dist -type f \( -name '*.map' -o -name '*.map.gz' -o -name '*.map.br' \) -delete
+          test -s web/dist/index.html || { echo "::error::web/dist/index.html missing"; exit 1; }
+          test -s web/dist/config.json || { echo "::error::web/dist/config.json missing"; exit 1; }
+          if find web/dist -name '*.map*' | grep -q .; then
+            echo "::error::sourcemap files remain in web/dist"
+            exit 1
+          fi
+          if grep -q 'hanzo\.id' web/dist/config.json; then
+            echo "::error::stale hanzo.id found in web/dist/config.json"
+            exit 1
+          fi
+          # Client-routed SPA fallback for static object-store serving.
+          cp web/dist/index.html web/dist/404.html
+          echo "built $(find web/dist -type f | wc -l | tr -d ' ') files for s3://hanzo-sites/hanzo/cyber"
+
+      - name: Publish to the Sites plane
+        uses: hanzoai/ci/.github/actions/site@v1
+        with:
+          slug: cyber
+          dir: web/dist
+        env:
+          KMS_CLIENT_ID: ${{ secrets.KMS_CLIENT_ID }}
+          KMS_CLIENT_SECRET: ${{ secrets.KMS_CLIENT_SECRET }}

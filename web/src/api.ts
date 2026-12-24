@@ -3,7 +3,7 @@
  *
  * Works against both:
  *   1. Same-origin `cyber serve` (no external host required; optional bearer token)
- *   2. Hanzo Cloud `https://api.hanzo.ai/v1/cyber/*` authenticated with Hanzo IAM (`hanzo.id`)
+ *   2. Hanzo Cloud `https://api.hanzo.ai/v1/cyber/*` authenticated with Hanzo IAM (`https://hanzo.ai`)
  */
 
 import type {
@@ -72,6 +72,20 @@ function safeStorageSet(key: string, value: string): void {
   } catch {
     // ignore storage restriction
   }
+}
+
+export const DEFAULT_IAM_HOST = 'https://hanzo.ai';
+
+export function resolveIamHost(override?: string): string {
+  const fromOverride = override?.trim();
+  if (fromOverride) return fromOverride.replace(/\/+$/, '');
+
+  if (typeof window !== 'undefined') {
+    const cfgIam = window.__HANZO_CYBER_CONFIG__?.iamHost?.trim();
+    if (cfgIam) return cfgIam.replace(/\/+$/, '');
+  }
+
+  return DEFAULT_IAM_HOST;
 }
 
 export function resolveApiBase(override?: string): string {

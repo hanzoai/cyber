@@ -35,7 +35,7 @@ class IAMVerifier:
 
     def __post_init__(self) -> None:
         self.token = self.token or os.environ.get("OPENCYBER_CONTROL_TOKEN", "")
-        self.url = (self.url or os.environ.get("HANZO_IAM_URL", "https://iam.hanzo.ai")).rstrip("/")
+        self.url = (self.url or os.environ.get("HANZO_IAM_URL", "https://hanzo.ai")).rstrip("/")
         self.org = self.org or os.environ.get("HANZO_ORG", "admin")
         self.user = self.user or os.environ.get("HANZO_USER", "operator@hanzo.ai")
 

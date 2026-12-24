@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { buildCyberHeaders, buildQueryString, resolveApiBase } from './api.ts';
+import {
+  DEFAULT_IAM_HOST,
+  buildCyberHeaders,
+  buildQueryString,
+  resolveApiBase,
+  resolveIamHost,
+} from './api.ts';
 import {
   CYBER_TABS,
   cyberPath,
@@ -138,9 +144,12 @@ describe('API client headers, query serialization, and doctor status', () => {
     assert.equal(localOnly['Content-Type'], undefined);
   });
 
-  test('normalizes API base URL and query string', () => {
+  test('normalizes API base URL, IAM issuer host, and query string', () => {
     assert.equal(resolveApiBase('https://api.hanzo.ai///'), 'https://api.hanzo.ai');
     assert.equal(resolveApiBase(''), '');
+    assert.equal(DEFAULT_IAM_HOST, 'https://hanzo.ai');
+    assert.equal(resolveIamHost(), 'https://hanzo.ai');
+    assert.equal(resolveIamHost('https://hanzo.ai///'), 'https://hanzo.ai');
     assert.equal(
       buildQueryString({ engagementId: 'eng_1', severity: '', host: 'a.test' }),
       '?engagementId=eng_1&host=a.test',

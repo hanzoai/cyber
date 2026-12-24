@@ -91,12 +91,20 @@ ${cssLinks}
 `;
 }
 
-export function writeRuntimeConfig(): void {
-  const cfg = {
-    apiBase: process.env.CYBER_API_BASE || '',
-    iamHost: process.env.CYBER_IAM_HOST || 'https://hanzo.id',
-    ensoHost: process.env.CYBER_ENSO_HOST || 'https://api.hanzo.ai',
+export function buildRuntimeConfig(env: NodeJS.ProcessEnv = process.env): {
+  apiBase: string;
+  iamHost: string;
+  ensoHost: string;
+} {
+  return {
+    apiBase: env.CYBER_API_BASE || '',
+    iamHost: env.CYBER_IAM_HOST || 'https://hanzo.ai',
+    ensoHost: env.CYBER_ENSO_HOST || 'https://api.hanzo.ai',
   };
+}
+
+export function writeRuntimeConfig(): void {
+  const cfg = buildRuntimeConfig();
   writeFileSync(join(distDir, 'config.json'), `${JSON.stringify(cfg, null, 2)}\n`);
 }
 

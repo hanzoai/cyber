@@ -41,7 +41,7 @@ passing Python tests does not establish image qualification.
 | Engagement authorization, approvals and PoCs | `src/opencyber/authorization.py`, `poc_approval.py`, `poc.py` |
 | Scope, HTTP sessions and browser | `src/opencyber/policy.py`, `http_client.py`, `http_workbench.py`, `browser.py` |
 | Workspaces, audit and evidence | `src/opencyber/workspace.py`, `audit.py`, `result_store.py`, `evidence.py` |
-| Image, installation and qualification | `Dockerfile`, `install.sh`, `scripts/`, `.github/workflows/` |
+| Image, installation and qualification | `Dockerfile`, `install.sh`, `scripts/`, `.hanzo/workflows/` |
 | User guides and generated references | `docs/` |
 
 ## Preserve the contracts
@@ -142,7 +142,7 @@ acceptance are separate outcomes.
 <!-- hanzo:makefile:start -->
 ## Build, Test & Deploy (Makefile)
 
-**Stack:** Go, Python/uv · **Container:** `Dockerfile` · **Workflows:** `.github/workflows/build-candidate.yml`, `.github/workflows/ci.yml`, `.github/workflows/image-smoke.yml`, `.github/workflows/publish-container.yml`
+**Stack:** Go, Python/uv · **Container:** `Dockerfile` · **Workflows:** `.hanzo/workflows/build-candidate.yml`, `.hanzo/workflows/ci.yml`, `.hanzo/workflows/image-smoke.yml`, `.hanzo/workflows/publish-container.yml`, `.hanzo/workflows/release.yml`, `.hanzo/workflows/site.yml`
 
 Run `make` or `make help` for the canonical workflow in this repository (`LLM.md` is symlinked by `GEMINI.md`, `AGENTS.md`, and `CLAUDE.md`):
 

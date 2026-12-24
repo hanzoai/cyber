@@ -19,6 +19,8 @@ import (
 )
 
 const (
+	// DefaultIAMIssuer is the canonical external Hanzo IAM OIDC issuer URL.
+	DefaultIAMIssuer = "https://hanzo.ai"
 	// DefaultRouterURL is the canonical Hanzo Router chat completions endpoint.
 	DefaultRouterURL = "https://api.hanzo.ai/v1/chat/completions"
 	// DefaultModel is the default Enso/Zen model routed for autonomous cyber operations.

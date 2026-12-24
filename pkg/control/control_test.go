@@ -379,6 +379,9 @@ func TestEndToEndCRUDVerbatimProofAndKaiGovernance(t *testing.T) {
 	if !hard.ScopeEnforced || hard.OpenCritical != 1 || len(hard.Checks) != 5 {
 		t.Fatalf("unexpected hardening posture: %+v", hard)
 	}
+	if hard.Checks[0].ID != "chk_iam" || !strings.Contains(hard.Checks[0].Control, DefaultIAMIssuer) || strings.Contains(hard.Checks[0].Control, "hanzo.id") {
+		t.Fatalf("unexpected IAM hardening check: %+v", hard.Checks[0])
+	}
 }
 
 func TestOperatorChatOfflineAndMockRouter(t *testing.T) {

@@ -66,6 +66,8 @@ jobs:
           find web/dist -type f \( -name '*.map' -o -name '*.map.gz' -o -name '*.map.br' \) -delete
           test -s web/dist/index.html || { echo "::error::web/dist/index.html missing"; exit 1; }
           test -s web/dist/config.json || { echo "::error::web/dist/config.json missing"; exit 1; }
+          test -s web/dist/favicon.svg || { echo "::error::web/dist/favicon.svg missing"; exit 1; }
+          test -s web/dist/favicon.ico || { echo "::error::web/dist/favicon.ico missing"; exit 1; }
           if find web/dist -name '*.map*' | grep -q .; then
             echo "::error::sourcemap files remain in web/dist"
             exit 1

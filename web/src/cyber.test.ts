@@ -344,3 +344,33 @@ describe('connection target detection, auth gating, and 404 prevention', () => {
     }
   });
 });
+
+describe('favicon assets and static HTML wiring', () => {
+  test('ships valid favicon.svg and multi-size favicon.ico wired in index.html and build.ts', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const { renderHtml } = await import('../scripts/build.ts');
+
+    const webRoot = resolve(import.meta.dirname, '..');
+    const svgPath = resolve(webRoot, 'public/favicon.svg');
+    const icoPath = resolve(webRoot, 'public/favicon.ico');
+    assert.equal(existsSync(svgPath), true, 'web/public/favicon.svg must exist');
+    assert.equal(existsSync(icoPath), true, 'web/public/favicon.ico must exist');
+
+    const svg = readFileSync(svgPath, 'utf8');
+    assert.ok(svg.includes('<svg') && svg.includes('#000000') && svg.includes('#FFFFFF'));
+
+    const ico = readFileSync(icoPath);
+    // Standard ICO header: reserved=0, type=1 (icon), count>=2 (16x16 and 32x32)
+    assert.equal(ico.readUInt16LE(0), 0);
+    assert.equal(ico.readUInt16LE(2), 1);
+    assert.ok(ico.readUInt16LE(4) >= 2);
+
+    const indexHtml = readFileSync(resolve(webRoot, 'index.html'), 'utf8');
+    const builtHtml = renderHtml({ jsEntry: '/assets/main.js', cssEntries: ['/assets/main.css'] });
+    for (const html of [indexHtml, builtHtml]) {
+      assert.ok(html.includes('<link rel="icon" type="image/svg+xml" href="/favicon.svg" />'));
+      assert.ok(html.includes('<link rel="icon" href="/favicon.ico" sizes="any" />'));
+    }
+  });
+});

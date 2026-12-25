@@ -573,28 +573,34 @@ export function App() {
         borderColor="$edge"
         gap="$3"
         flexWrap="wrap"
+        minW={0}
+        width="100%"
       >
-        <XStack items="center" gap="$2.5" flexWrap="wrap">
-          <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
-          <Text fontSize="$4" fontWeight="600" color="$ink">
-            Hanzo Cyber
-          </Text>
-          <Pill label={connectionTarget.label} dotColor={statusDotColor} strong />
-          {activeOrg && activeOrg !== connectionTarget.label ? <Pill label={activeOrg} /> : null}
-          {activeEngagement ? (
-            <Pill
-              label={
-                activeEngagement.synthetic
-                  ? `${activeEngagement.name} · Synthetic`
-                  : activeEngagement.name
-              }
-            />
-          ) : null}
+        <XStack data-slot="cyber-header-brand" items="center" gap="$2.5" flexWrap="wrap" minW={0}>
+          <XStack items="center" gap="$2" shrink={0}>
+            <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
+            <Text fontSize="$4" fontWeight="600" color="$ink">
+              Hanzo Cyber
+            </Text>
+          </XStack>
+          <XStack items="center" gap="$1.5" flexWrap="wrap" minW={0}>
+            <Pill label={connectionTarget.label} dotColor={statusDotColor} strong />
+            {activeOrg && activeOrg !== connectionTarget.label ? <Pill label={activeOrg} /> : null}
+            {activeEngagement ? (
+              <Pill
+                label={
+                  activeEngagement.synthetic
+                    ? `${activeEngagement.name} · Synthetic`
+                    : activeEngagement.name
+                }
+              />
+            ) : null}
+          </XStack>
         </XStack>
 
-        <XStack items="center" gap="$2" flexWrap="wrap">
+        <XStack data-slot="cyber-header-actions" items="center" gap="$2" flexWrap="wrap" minW={0}>
           {engagements.length > 1 ? (
-            <XStack items="center" gap="$1" flexWrap="wrap">
+            <XStack items="center" gap="$1" flexWrap="wrap" minW={0}>
               {engagements.map((eng) => (
                 <Button
                   key={eng.id}
@@ -611,21 +617,29 @@ export function App() {
             <Plus size={14} aria-hidden />
             New engagement
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() => {
-              const nextTheme = scheme === 'dark' ? 'light' : 'dark';
-              writeAppearance({ theme: nextTheme });
-              applyAppearance({ theme: nextTheme });
-            }}
-          >
-            {scheme === 'dark' ? <Sun size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
-            <RefreshCw size={14} aria-hidden />
-          </Button>
+          <XStack data-slot="cyber-header-tools" items="center" gap="$1" shrink={0}>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              onClick={() => {
+                const nextTheme = scheme === 'dark' ? 'light' : 'dark';
+                writeAppearance({ theme: nextTheme });
+                applyAppearance({ theme: nextTheme });
+              }}
+            >
+              {scheme === 'dark' ? <Sun size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="Refresh workspace"
+              disabled={loading}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw size={14} aria-hidden />
+            </Button>
+          </XStack>
         </XStack>
       </XStack>
 
@@ -638,6 +652,8 @@ export function App() {
         borderBottomWidth={1}
         borderColor="$edge"
         overflowX="auto"
+        width="100%"
+        minW={0}
         shrink={0}
       >
         {CYBER_TABS.map((tab) => {
@@ -677,7 +693,7 @@ export function App() {
       </XStack>
 
       {/* Main content area */}
-      <YStack flex={1} minH={0} overflowY="auto" p="$4" gap="$4">
+      <YStack data-slot="cyber-main" flex={1} minH={0} minW={0} overflowY="auto" p="$4" gap="$4">
         {authNeeded ? (
           <XStack
             data-slot="cyber-auth-prompt"
@@ -690,9 +706,10 @@ export function App() {
             items="center"
             gap="$3"
             flexWrap="wrap"
+            minW={0}
           >
-            <XStack items="center" gap="$2.5" flex={1} minW={240}>
-              <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
+            <XStack items="center" gap="$2.5" flex={1} minW={0}>
+              <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden style={{ flexShrink: 0 }} />
               <Text fontSize="$3" color="$ink">
                 Sign in with Hanzo to manage cyber engagements and live scans.
               </Text>

@@ -1,5 +1,14 @@
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve } from 'node:path';
 import { build, type BuildOptions, type Plugin } from 'esbuild';
@@ -71,6 +80,8 @@ export function renderHtml(opts: {
     <meta name="color-scheme" content="dark light" />
     <title>Hanzo Cyber</title>
     <meta name="description" content="Autonomous security operations console backed by Hanzo Cyber Go runtime, Rust cyber-probe, and Hanzo IAM." />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
 ${cssLinks}
   </head>
   <body>
@@ -171,6 +182,30 @@ function precompress(dir: string): number {
   return count;
 }
 
+export function copyPublicAssets(
+  srcDir: string = resolve(webDir, 'public'),
+  dstDir: string = distDir,
+): number {
+  if (!existsSync(srcDir)) return 0;
+  let count = 0;
+  const walk = (src: string, dst: string) => {
+    mkdirSync(dst, { recursive: true });
+    for (const entry of readdirSync(src)) {
+      const srcPath = join(src, entry);
+      const dstPath = join(dst, entry);
+      const st = statSync(srcPath);
+      if (st.isDirectory()) {
+        walk(srcPath, dstPath);
+      } else {
+        copyFileSync(srcPath, dstPath);
+        count++;
+      }
+    }
+  };
+  walk(srcDir, dstDir);
+  return count;
+}
+
 export async function runProductionBuild(): Promise<void> {
   const t0 = Date.now();
   rmSync(distDir, { recursive: true, force: true });
@@ -213,11 +248,12 @@ export async function runProductionBuild(): Promise<void> {
   }
 
   writeRuntimeConfig();
+  const publicCount = copyPublicAssets();
   writeFileSync(join(distDir, 'index.html'), renderHtml({ jsEntry, cssEntries }));
   const compressed = precompress(distDir);
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
   console.log(
-    `@hanzo/gui cyber build complete in ${elapsed}s -> ${distDir} (entry=${jsEntry}, css=${cssEntries.length}, precompressed=${compressed})`,
+    `@hanzo/gui cyber build complete in ${elapsed}s -> ${distDir} (entry=${jsEntry}, css=${cssEntries.length}, public=${publicCount}, precompressed=${compressed})`,
   );
 }
 

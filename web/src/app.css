@@ -40,13 +40,19 @@ html,
 body,
 #root {
   height: 100%;
+  width: 100%;
+  max-width: 100%;
   margin: 0;
   background-color: var(--color-canvas);
   color: var(--color-ink);
   overscroll-behavior: none;
+  overflow-x: hidden;
 }
 
 [data-slot='cyber-console'] {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: var(--color-canvas) !important;
   color: var(--color-ink);
 }
@@ -54,6 +60,59 @@ body,
 [data-slot='cyber-header'],
 [data-slot='cyber-tabs'] {
   background-color: var(--color-canvas);
+  max-width: 100%;
+}
+
+[data-slot='cyber-tabs'] {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+[data-slot='cyber-tabs']::-webkit-scrollbar {
+  display: none;
+}
+
+[data-slot='cyber-tabs'] > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-slot='cyber-main'] {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+@media (max-width: 640px) {
+  [data-slot='cyber-header'] {
+    padding: 10px 14px !important;
+    gap: 10px !important;
+  }
+
+  [data-slot='cyber-header-brand'] {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  [data-slot='cyber-header-actions'] {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  [data-slot='cyber-tabs'] {
+    padding: 8px 28px 8px 14px !important;
+    gap: 4px !important;
+    mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  }
+
+  [data-slot='cyber-main'] {
+    padding: 14px !important;
+    gap: 14px !important;
+  }
 }
 
 button,

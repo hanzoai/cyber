@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useScheme, write as writeAppearance } from '@hanzo/appearance';
+import { apply as applyAppearance, useScheme, write as writeAppearance } from '@hanzo/appearance';
 import { Input, XStack, YStack } from '@hanzo/gui';
 import { Button, Text } from '@hanzo/ui';
 import {
@@ -10,7 +10,16 @@ import {
   ShieldCheck,
   Sun,
 } from 'lucide-react';
-import { CyberApiError, cyberApi, readConnectionSettings } from './api.ts';
+import {
+  CyberApiError,
+  buildCloudDefaultLLMConfig,
+  buildIamSignInUrl,
+  cyberApi,
+  readConnectionSettings,
+  requiresAuthForWorkspace,
+  resolveConnectionTarget,
+  supportsOptionalCatalog,
+} from './api.ts';
 import { Pill } from './components/Primitives.tsx';
 import {
   CYBER_TABS,
@@ -28,6 +37,7 @@ import {
   type CyberFinding,
   type CyberGraphNode,
   type CyberHardening,
+  type CyberHealth,
   type CyberInterceptRule,
   type CyberLLMConfig,
   type CyberLLMProvider,
@@ -84,6 +94,7 @@ export function App() {
   const [attack, setAttack] = useState<CyberAttackMatrix | null>(null);
   const [coa, setCoa] = useState<CyberCoaItem[]>([]);
   const [hardening, setHardening] = useState<CyberHardening | null>(null);
+  const [health, setHealth] = useState<CyberHealth | null>(null);
   const [doctor, setDoctor] = useState<CyberDoctorReport | null>(null);
   const [llmConfig, setLlmConfig] = useState<CyberLLMConfig | null>(null);
   const [models, setModels] = useState<CyberModelInfo[]>([]);
@@ -112,9 +123,25 @@ export function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  const handleApiError = useCallback((err: unknown) => {
+    if (err instanceof CyberApiError && err.status === 401) {
+      setAuthNeeded(true);
+      setError(null);
+      return;
+    }
+    if (err instanceof CyberApiError && err.status === 403) {
+      setAuthNeeded(true);
+      setError(err.message);
+      return;
+    }
+    setError(err instanceof Error ? err.message : String(err));
+  }, []);
+
   const refreshDoctor = useCallback(async () => {
     try {
-      const rep = await cyberApi.doctor();
+      const h = await cyberApi.health().catch(() => null);
+      setHealth(h);
+      const rep = await cyberApi.doctor({ health: h });
       setDoctor(rep);
     } catch {
       // keep previous doctor snapshot if backend is offline
@@ -127,15 +154,65 @@ export function App() {
       setError(null);
       setAuthNeeded(false);
       try {
-        const [engList, docReport, llmRep, modRep] = await Promise.all([
+        const healthRep = await cyberApi.health().catch(() => null);
+        setHealth(healthRep);
+
+        const connNow = readConnectionSettings();
+        const docReport = await cyberApi.doctor({ health: healthRep });
+        setDoctor(docReport);
+
+        const connTarget = resolveConnectionTarget({
+          apiBase: connNow.apiBase,
+          health: healthRep,
+        });
+
+        if (
+          requiresAuthForWorkspace({
+            apiBase: connNow.apiBase,
+            token: connNow.token,
+            health: healthRep,
+          })
+        ) {
+          setAuthNeeded(true);
+          setEngagements([]);
+          setSelectedEngId('');
+          setDashboard(null);
+          setTasks([]);
+          setSelectedTaskId('');
+          setGraph(null);
+          setSelectedNode(null);
+          setFindings([]);
+          setTraffic([]);
+          setApprovals([]);
+          setRules([]);
+          setChatMessages([]);
+          setAttack(null);
+          setCoa([]);
+          setHardening(null);
+          if (connTarget.kind === 'cloud') {
+            setLlmConfig((prev) => prev ?? buildCloudDefaultLLMConfig());
+          }
+          setModels([]);
+          return;
+        }
+
+        const fetchCatalog = supportsOptionalCatalog({
+          apiBase: connNow.apiBase,
+          token: connNow.token,
+          health: healthRep,
+        });
+
+        const [engList, llmRep, modRep] = await Promise.all([
           cyberApi.listEngagements(),
-          cyberApi.doctor(),
-          cyberApi.getLLMConfig().catch(() => null),
-          cyberApi.listModels().catch(() => null),
+          fetchCatalog ? cyberApi.getLLMConfig().catch(() => null) : Promise.resolve(null),
+          fetchCatalog ? cyberApi.listModels().catch(() => null) : Promise.resolve(null),
         ]);
         setEngagements(engList);
-        setDoctor(docReport);
-        if (llmRep) setLlmConfig(llmRep);
+        if (llmRep) {
+          setLlmConfig(llmRep);
+        } else if (!fetchCatalog && connTarget.kind === 'cloud') {
+          setLlmConfig((prev) => prev ?? buildCloudDefaultLLMConfig());
+        }
         if (modRep?.models) setModels(modRep.models);
 
         const activeEng =
@@ -201,17 +278,12 @@ export function App() {
           setSelectedTrafficId(trfs[0]!.id);
         }
       } catch (err) {
-        if (err instanceof CyberApiError && (err.status === 401 || err.status === 403)) {
-          setAuthNeeded(true);
-          setError(err.message);
-        } else {
-          setError(err instanceof Error ? err.message : String(err));
-        }
+        handleApiError(err);
       } finally {
         setLoading(false);
       }
     },
-    [selectedEngId, selectedTaskId, selectedFindingId, selectedTrafficId],
+    [selectedEngId, selectedTaskId, selectedFindingId, selectedTrafficId, handleApiError],
   );
 
   useEffect(() => {
@@ -234,7 +306,7 @@ export function App() {
       setSelectedNode(g.nodes[0] ?? null);
       setChatMessages(msgs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     }
   };
 
@@ -258,7 +330,7 @@ export function App() {
       setShowNewEng(false);
       await refresh(created.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -277,7 +349,7 @@ export function App() {
       });
       await selectTask(selectedTaskId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -305,7 +377,7 @@ export function App() {
       setSelectedFindingId(created.id);
       await refresh(selectedEngId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -318,7 +390,7 @@ export function App() {
       await cyberApi.verifyFinding(finding.id);
       await refresh(selectedEngId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -334,7 +406,7 @@ export function App() {
       await cyberApi.decideApproval(id, decision);
       await refresh(selectedEngId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -355,7 +427,7 @@ export function App() {
       });
       await refresh(selectedEngId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -368,7 +440,7 @@ export function App() {
       await cyberApi.deleteRule(id);
       await refresh(selectedEngId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -414,7 +486,7 @@ export function App() {
         await refresh(selectedEngId);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -439,7 +511,7 @@ export function App() {
       setDoctor(docReport);
       if (modRep?.models) setModels(modRep.models);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -453,7 +525,7 @@ export function App() {
       setModels(modRep.models ?? []);
       if (modRep.error) setError(modRep.error);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      handleApiError(err);
     } finally {
       setBusy(null);
     }
@@ -479,9 +551,17 @@ export function App() {
 
   const activeEngagement = engagements.find((e) => e.id === selectedEngId) ?? null;
   const conn = readConnectionSettings();
+  const connectionTarget = resolveConnectionTarget({ apiBase: conn.apiBase, health });
+  const activeOrg = (dashboard?.org || conn.org || '').trim();
+  const statusDotColor =
+    health?.status === 'ok'
+      ? '#10b981'
+      : health === null && loading
+        ? '#a3a3a3'
+        : '#f59e0b';
 
   return (
-    <YStack data-slot="cyber-console" flex={1} minH={0} height="100%" bg="$background">
+    <YStack data-slot="cyber-console" flex={1} minH={0} height="100%" bg="var(--color-canvas)">
       {/* Header bar */}
       <XStack
         data-slot="cyber-header"
@@ -495,11 +575,12 @@ export function App() {
         flexWrap="wrap"
       >
         <XStack items="center" gap="$2.5" flexWrap="wrap">
-          <Shield size={18} aria-hidden />
+          <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
           <Text fontSize="$4" fontWeight="600" color="$ink">
             Hanzo Cyber
           </Text>
-          <Pill label={dashboard?.org || conn.org || 'Local enclave'} strong />
+          <Pill label={connectionTarget.label} dotColor={statusDotColor} strong />
+          {activeOrg && activeOrg !== connectionTarget.label ? <Pill label={activeOrg} /> : null}
           {activeEngagement ? (
             <Pill
               label={
@@ -533,7 +614,12 @@ export function App() {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => writeAppearance({ theme: scheme === 'dark' ? 'light' : 'dark' })}
+            aria-label={scheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={() => {
+              const nextTheme = scheme === 'dark' ? 'light' : 'dark';
+              writeAppearance({ theme: nextTheme });
+              applyAppearance({ theme: nextTheme });
+            }}
           >
             {scheme === 'dark' ? <Sun size={14} aria-hidden /> : <Moon size={14} aria-hidden />}
           </Button>
@@ -592,8 +678,47 @@ export function App() {
 
       {/* Main content area */}
       <YStack flex={1} minH={0} overflowY="auto" p="$4" gap="$4">
+        {authNeeded ? (
+          <XStack
+            data-slot="cyber-auth-prompt"
+            p="$3.5"
+            rounded="$3"
+            borderWidth={1}
+            borderColor="$edge"
+            bg="var(--card)"
+            justify="space-between"
+            items="center"
+            gap="$3"
+            flexWrap="wrap"
+          >
+            <XStack items="center" gap="$2.5" flex={1} minW={240}>
+              <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
+              <Text fontSize="$3" color="$ink">
+                Sign in with Hanzo to manage cyber engagements and live scans.
+              </Text>
+            </XStack>
+            <XStack gap="$2" flexWrap="wrap">
+              <Button
+                size="sm"
+                variant="default"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.location.assign(buildIamSignInUrl());
+                  }
+                }}
+              >
+                Sign in with Hanzo
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => goTab('system')}>
+                Configure IAM token
+              </Button>
+            </XStack>
+          </XStack>
+        ) : null}
+
         {error ? (
           <XStack
+            data-slot="cyber-error-banner"
             p="$3"
             rounded="$3"
             borderWidth={1}
@@ -608,11 +733,6 @@ export function App() {
               {error}
             </Text>
             <XStack gap="$2">
-              {authNeeded ? (
-                <Button size="sm" onClick={() => goTab('system')}>
-                  Configure Hanzo IAM
-                </Button>
-              ) : null}
               <Button size="sm" variant="ghost" onClick={() => setError(null)}>
                 Dismiss
               </Button>
@@ -685,8 +805,21 @@ export function App() {
             gap="$3"
             items="flex-start"
           >
-            <XStack items="center" gap="$2">
-              <ShieldCheck size={18} aria-hidden />
+            <XStack items="center" gap="$2.5">
+              <XStack
+                data-slot="empty-state-icon"
+                width={32}
+                height={32}
+                rounded="$2"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="$raised"
+                items="center"
+                justify="center"
+                shrink={0}
+              >
+                <ShieldCheck size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden />
+              </XStack>
               <Text fontSize="$4" fontWeight="600" color="$ink">
                 No cyber engagements yet
               </Text>

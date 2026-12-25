@@ -37,7 +37,15 @@ export function MetricCard({
   );
 }
 
-export function Pill({ label, strong = false }: { label: string; strong?: boolean }) {
+export function Pill({
+  label,
+  strong = false,
+  dotColor,
+}: {
+  label: string;
+  strong?: boolean;
+  dotColor?: string;
+}) {
   return (
     <XStack
       px="$2"
@@ -47,8 +55,23 @@ export function Pill({ label, strong = false }: { label: string; strong?: boolea
       borderColor={strong ? '$ink' : '$edge'}
       bg={strong ? '$raised' : 'var(--card)'}
       items="center"
+      gap="$1.5"
       shrink={0}
     >
+      {dotColor ? (
+        <span
+          data-slot="pill-dot"
+          aria-hidden="true"
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: 9999,
+            backgroundColor: dotColor,
+            display: 'inline-block',
+            flexShrink: 0,
+          }}
+        />
+      ) : null}
       <Text
         fontSize="$1"
         fontFamily="$mono"

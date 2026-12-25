@@ -1,4 +1,4 @@
-import { useScheme, write } from '@hanzo/appearance';
+import { apply, useScheme, write } from '@hanzo/appearance';
 
 export function useThemeSetting() {
   const resolved = useScheme() === 'light' ? 'light' : 'dark';
@@ -8,10 +8,13 @@ export function useThemeSetting() {
     set: (theme: string) => {
       if (theme === 'light' || theme === 'dark' || theme === 'system') {
         write({ theme });
+        apply({ theme });
       }
     },
     toggle: () => {
-      write({ theme: resolved === 'dark' ? 'light' : 'dark' });
+      const next = resolved === 'dark' ? 'light' : 'dark';
+      write({ theme: next });
+      apply({ theme: next });
     },
   };
 }

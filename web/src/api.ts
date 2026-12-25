@@ -17,6 +17,7 @@ import type {
   CyberFinding,
   CyberGraphNode,
   CyberHardening,
+  CyberHealth,
   CyberInterceptRule,
   CyberLLMConfig,
   CyberLLMProvider,
@@ -75,6 +76,134 @@ function safeStorageSet(key: string, value: string): void {
 }
 
 export const DEFAULT_IAM_HOST = 'https://hanzo.ai';
+
+const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0.0.0.0']);
+
+function parseHostname(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    return new URL(trimmed).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function isLocalHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase();
+  return clean !== '' && LOCAL_HOSTNAMES.has(clean);
+}
+
+export function isHanzoCloudHostname(hostname: string): boolean {
+  const clean = hostname.trim().toLowerCase();
+  return clean === 'hanzo.ai' || clean.endsWith('.hanzo.ai');
+}
+
+export function isLocalApiBase(apiBase: string, windowOrigin?: string): boolean {
+  const trimmed = apiBase.trim();
+  if (trimmed) {
+    return isLocalHostname(parseHostname(trimmed));
+  }
+  const origin =
+    windowOrigin !== undefined
+      ? windowOrigin
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : '';
+  if (!origin) return true;
+  return isLocalHostname(parseHostname(origin));
+}
+
+export interface CyberConnectionTarget {
+  kind: 'cloud' | 'local' | 'remote';
+  label: string;
+}
+
+export function resolveConnectionTarget(opts?: {
+  apiBase?: string;
+  health?: CyberHealth | null;
+  windowOrigin?: string;
+}): CyberConnectionTarget {
+  if (opts?.health?.backend === 'hanzo-cloud') {
+    return { kind: 'cloud', label: 'Hanzo Cloud' };
+  }
+  const base = opts?.apiBase !== undefined ? opts.apiBase.trim() : resolveApiBase();
+  const origin =
+    opts?.windowOrigin !== undefined
+      ? opts.windowOrigin
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : '';
+  const host = parseHostname(base || origin);
+  if (host && isHanzoCloudHostname(host)) {
+    return { kind: 'cloud', label: 'Hanzo Cloud' };
+  }
+  if (!host || isLocalHostname(host)) {
+    return { kind: 'local', label: 'Local enclave' };
+  }
+  return { kind: 'remote', label: host };
+}
+
+export function requiresAuthForWorkspace(opts?: {
+  apiBase?: string;
+  token?: string;
+  health?: CyberHealth | null;
+  windowOrigin?: string;
+}): boolean {
+  const token = (opts?.token !== undefined ? opts.token : safeStorageGet(STORAGE_TOKEN_KEY)).trim();
+  if (token) return false;
+  if (opts?.health?.mode === 'standalone') return false;
+  if (opts?.health?.backend === 'hanzo-cloud' || opts?.health?.mode === 'multi-tenant') {
+    return true;
+  }
+  const base = opts?.apiBase !== undefined ? opts.apiBase : resolveApiBase();
+  return !isLocalApiBase(base, opts?.windowOrigin);
+}
+
+export function supportsOptionalCatalog(opts?: {
+  apiBase?: string;
+  token?: string;
+  health?: CyberHealth | null;
+  windowOrigin?: string;
+}): boolean {
+  if (requiresAuthForWorkspace(opts)) return false;
+  if (opts?.health?.backend === 'hanzo-cloud') return false;
+  const target = resolveConnectionTarget(opts);
+  if (target.kind === 'cloud' && opts?.health?.mode !== 'standalone') return false;
+  return true;
+}
+
+export function buildIamSignInUrl(opts?: {
+  iamHost?: string;
+  redirectUrl?: string;
+}): string {
+  const host = resolveIamHost(opts?.iamHost);
+  const redirect =
+    opts?.redirectUrl !== undefined
+      ? opts.redirectUrl.trim()
+      : typeof window !== 'undefined'
+        ? window.location.href
+        : '';
+  if (!redirect) return `${host}/login`;
+  return `${host}/login?redirect=${encodeURIComponent(redirect)}`;
+}
+
+export function buildCloudDefaultLLMConfig(ensoHost?: string): CyberLLMConfig {
+  const host = (
+    ensoHost?.trim() ||
+    (typeof window !== 'undefined' && window.__HANZO_CYBER_CONFIG__?.ensoHost?.trim()) ||
+    'https://api.hanzo.ai'
+  ).replace(/\/+$/, '');
+  const baseUrl = `${host}/v1`;
+  return {
+    provider: 'hanzo_cloud',
+    baseUrl,
+    model: 'enso-auto',
+    apiKeyConfigured: false,
+    ready: true,
+    hanzoCloudUrl: baseUrl,
+  };
+}
 
 export function resolveIamHost(override?: string): string {
   const fromOverride = override?.trim();
@@ -365,7 +494,16 @@ export const cyberApi = {
       }),
     }),
 
-  getLLMConfig: () => request<CyberLLMConfig>('/llm'),
+  health: () => request<CyberHealth>('/health'),
+
+  getLLMConfig: async (): Promise<CyberLLMConfig | null> => {
+    try {
+      return await request<CyberLLMConfig>('/llm');
+    } catch (err) {
+      if (err instanceof CyberApiError && err.status === 404) return null;
+      throw err;
+    }
+  },
 
   updateLLMConfig: (input: {
     provider: CyberLLMProvider;
@@ -379,10 +517,22 @@ export const cyberApi = {
       body: JSON.stringify(input),
     }),
 
-  listModels: (filter?: { provider?: string; baseUrl?: string }) =>
-    request<CyberModelList>(
-      `/models${buildQueryString({ provider: filter?.provider, baseUrl: filter?.baseUrl })}`,
-    ),
+  listModels: async (filter?: { provider?: string; baseUrl?: string }): Promise<CyberModelList> => {
+    try {
+      return await request<CyberModelList>(
+        `/models${buildQueryString({ provider: filter?.provider, baseUrl: filter?.baseUrl })}`,
+      );
+    } catch (err) {
+      if (err instanceof CyberApiError && err.status === 404) {
+        return {
+          provider: filter?.provider ?? 'hanzo_cloud',
+          baseUrl: filter?.baseUrl ?? '',
+          models: [],
+        };
+      }
+      throw err;
+    }
+  },
 
   executeRun: (input: {
     engagementId: string;
@@ -397,42 +547,52 @@ export const cyberApi = {
       body: JSON.stringify(input),
     }),
 
-  doctor: async (): Promise<CyberDoctorReport> => {
-    const [health, tools] = await Promise.all([
-      request<{
-        status: string;
-        backend: string;
-        mode: string;
-        routerReady: boolean;
-        sandboxReady: boolean;
-        probeReady?: boolean;
-      }>('/health').catch(() => null),
-      request<{ total: number; byGroup: Record<string, number> }>('/tools').catch(() => null),
-    ]);
+  doctor: async (opts?: { health?: CyberHealth | null }): Promise<CyberDoctorReport> => {
+    const health =
+      opts && 'health' in opts
+        ? opts.health ?? null
+        : await request<CyberHealth>('/health').catch(() => null);
 
+    const apiBase = resolveApiBase();
     const tokenConfigured = Boolean(safeStorageGet(STORAGE_TOKEN_KEY));
+    const canFetchTools = supportsOptionalCatalog({
+      apiBase,
+      token: tokenConfigured ? 'configured' : '',
+      health,
+    });
+    const tools = canFetchTools
+      ? await request<{ total: number; byGroup: Record<string, number> }>('/tools').catch(
+          () => null,
+        )
+      : null;
+
+    const isCloud = resolveConnectionTarget({ apiBase, health }).kind === 'cloud';
+    const modeLabel = health?.mode ? ` (${health.mode} mode)` : '';
+    const routerOk = Boolean(health?.routerReady || (isCloud && health?.status === 'ok'));
+    const sandboxOk = Boolean(health?.sandboxReady || (isCloud && health?.status === 'ok'));
+
     const checks: CyberDoctorReport['checks'] = [
       {
         id: 'control-api',
         name: 'Control plane (/v1/cyber/health)',
         status: health?.status === 'ok' ? 'pass' : 'fail',
         detail: health
-          ? `${health.backend} (${health.mode} mode) is accepting requests.`
+          ? `${health.backend || (isCloud ? 'hanzo-cloud' : 'local')}${modeLabel} is accepting requests.`
           : 'Control plane health endpoint is unreachable.',
       },
       {
         id: 'enso-router',
         name: 'Enso / Hanzo Router inference',
-        status: health?.routerReady ? 'pass' : 'warn',
-        detail: health?.routerReady
+        status: routerOk ? 'pass' : 'warn',
+        detail: routerOk
           ? 'Live Hanzo Router credentials configured for Zen models.'
           : 'Running with deterministic offline fallback until HANZO_API_KEY is configured.',
       },
       {
         id: 'hanzo-sandbox',
         name: 'Hanzo microVM sandbox',
-        status: health?.sandboxReady ? 'pass' : 'warn',
-        detail: health?.sandboxReady
+        status: sandboxOk ? 'pass' : 'warn',
+        detail: sandboxOk
           ? 'Remote /v1/sandbox microVM isolation configured.'
           : 'Using local scoped execution; configure HANZO_SANDBOX_URL for remote microVM isolation.',
       },
@@ -442,16 +602,18 @@ export const cyberApi = {
         status: tokenConfigured || health?.mode === 'standalone' ? 'pass' : 'warn',
         detail: tokenConfigured
           ? 'Bearer token configured for authenticated API requests.'
-          : 'Using same-origin standalone session; set a Hanzo IAM bearer token for cloud access.',
+          : isCloud
+            ? 'Sign in with Hanzo to manage cyber engagements and live scans on Hanzo Cloud.'
+            : 'Using same-origin standalone session; set a Hanzo IAM bearer token for cloud access.',
       },
     ];
 
     return {
       status: checks.some((c) => c.status === 'fail') ? 'degraded' : 'ready',
       version: '1.0.0-beta.4',
-      runtime: health?.backend || 'Go + zap-proto/zip',
+      runtime: health?.backend || (isCloud ? 'hanzo-cloud' : 'Go + zap-proto/zip'),
       probeAvailable: health?.probeReady ?? false,
-      sandboxMode: health?.sandboxReady ? 'Hanzo microVM (/v1/sandbox)' : 'Local scoped runtime',
+      sandboxMode: sandboxOk ? 'Hanzo microVM (/v1/sandbox)' : 'Local scoped runtime',
       mcpToolCount: tools?.total ?? 0,
       iamConfigured: tokenConfigured,
       ensoEndpoint:

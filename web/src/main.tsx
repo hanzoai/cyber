@@ -16,12 +16,13 @@ import './app.css';
 
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useScheme } from '@hanzo/appearance';
+import { useAppearance, useScheme } from '@hanzo/appearance';
 import { GuiProvider, Theme } from '@hanzo/gui';
 import config from '../gui.config.ts';
 import { App } from './App.tsx';
 
 function Root() {
+  useAppearance();
   const scheme = useScheme() === 'light' ? 'light' : 'dark';
 
   useEffect(() => {

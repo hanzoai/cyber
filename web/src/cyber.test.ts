@@ -2,10 +2,19 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   DEFAULT_IAM_HOST,
+  buildCloudDefaultLLMConfig,
   buildCyberHeaders,
+  buildIamSignInUrl,
   buildQueryString,
+  cyberApi,
+  isHanzoCloudHostname,
+  isLocalApiBase,
+  isLocalHostname,
+  requiresAuthForWorkspace,
   resolveApiBase,
+  resolveConnectionTarget,
   resolveIamHost,
+  supportsOptionalCatalog,
 } from './api.ts';
 import {
   CYBER_TABS,
@@ -172,5 +181,166 @@ describe('API client headers, query serialization, and doctor status', () => {
       ]),
       { status: 'degraded', passed: 1, warned: 0, failed: 1 },
     );
+  });
+});
+
+describe('connection target detection, auth gating, and 404 prevention', () => {
+  test('classifies Hanzo Cloud vs Local enclave accurately', () => {
+    assert.equal(isLocalHostname('localhost'), true);
+    assert.equal(isLocalHostname('127.0.0.1'), true);
+    assert.equal(isLocalHostname('api.hanzo.ai'), false);
+    assert.equal(isHanzoCloudHostname('api.hanzo.ai'), true);
+    assert.equal(isHanzoCloudHostname('hanzo.ai'), true);
+    assert.equal(isHanzoCloudHostname('cyber.hanzo.ai'), true);
+    assert.equal(isHanzoCloudHostname('localhost'), false);
+
+    assert.deepEqual(resolveConnectionTarget({ apiBase: 'https://api.hanzo.ai' }), {
+      kind: 'cloud',
+      label: 'Hanzo Cloud',
+    });
+    assert.deepEqual(resolveConnectionTarget({ apiBase: 'https://hanzo.ai' }), {
+      kind: 'cloud',
+      label: 'Hanzo Cloud',
+    });
+    assert.deepEqual(
+      resolveConnectionTarget({
+        apiBase: '',
+        health: { status: 'ok', backend: 'hanzo-cloud' },
+      }),
+      {
+        kind: 'cloud',
+        label: 'Hanzo Cloud',
+      },
+    );
+    assert.deepEqual(
+      resolveConnectionTarget({
+        apiBase: '',
+        windowOrigin: 'https://cyber.hanzo.ai',
+      }),
+      {
+        kind: 'cloud',
+        label: 'Hanzo Cloud',
+      },
+    );
+    assert.deepEqual(resolveConnectionTarget({ apiBase: 'http://localhost:8080' }), {
+      kind: 'local',
+      label: 'Local enclave',
+    });
+    assert.deepEqual(resolveConnectionTarget({ apiBase: 'http://127.0.0.1:8080' }), {
+      kind: 'local',
+      label: 'Local enclave',
+    });
+    assert.deepEqual(
+      resolveConnectionTarget({
+        apiBase: '',
+        windowOrigin: 'http://127.0.0.1:8080',
+      }),
+      {
+        kind: 'local',
+        label: 'Local enclave',
+      },
+    );
+    assert.deepEqual(resolveConnectionTarget({ apiBase: 'https://cyber.corp.internal' }), {
+      kind: 'remote',
+      label: 'cyber.corp.internal',
+    });
+  });
+
+  test('gates unauthenticated cloud workspace and optional catalog requests cleanly', () => {
+    assert.equal(isLocalApiBase('https://api.hanzo.ai'), false);
+    assert.equal(isLocalApiBase('http://127.0.0.1:8080'), true);
+    assert.equal(isLocalApiBase('', 'https://cyber.hanzo.ai'), false);
+    assert.equal(isLocalApiBase('', 'http://localhost:8080'), true);
+
+    // Unauthenticated cloud session gates workspace & optional catalog fetches
+    assert.equal(
+      requiresAuthForWorkspace({
+        apiBase: 'https://api.hanzo.ai',
+        token: '',
+        health: { status: 'ok', backend: 'hanzo-cloud' },
+      }),
+      true,
+    );
+    assert.equal(
+      supportsOptionalCatalog({
+        apiBase: 'https://api.hanzo.ai',
+        token: '',
+        health: { status: 'ok', backend: 'hanzo-cloud' },
+      }),
+      false,
+    );
+
+    // Authenticated cloud session allows workspace fetches but skips unmounted local-only catalog endpoints
+    assert.equal(
+      requiresAuthForWorkspace({
+        apiBase: 'https://api.hanzo.ai',
+        token: 'hz_token',
+        health: { status: 'ok', backend: 'hanzo-cloud' },
+      }),
+      false,
+    );
+    assert.equal(
+      supportsOptionalCatalog({
+        apiBase: 'https://api.hanzo.ai',
+        token: 'hz_token',
+        health: { status: 'ok', backend: 'hanzo-cloud' },
+      }),
+      false,
+    );
+
+    // Local standalone enclave allows both without a bearer token
+    assert.equal(
+      requiresAuthForWorkspace({
+        apiBase: 'http://127.0.0.1:8080',
+        token: '',
+        health: { status: 'ok', backend: 'go-zap-zip', mode: 'standalone' },
+      }),
+      false,
+    );
+    assert.equal(
+      supportsOptionalCatalog({
+        apiBase: 'http://127.0.0.1:8080',
+        token: '',
+        health: { status: 'ok', backend: 'go-zap-zip', mode: 'standalone' },
+      }),
+      true,
+    );
+  });
+
+  test('builds Hanzo IAM sign-in URL using sole issuer https://hanzo.ai and cloud LLM defaults', () => {
+    assert.equal(
+      buildIamSignInUrl({ redirectUrl: 'https://cyber.hanzo.ai/cyber' }),
+      'https://hanzo.ai/login?redirect=https%3A%2F%2Fcyber.hanzo.ai%2Fcyber',
+    );
+    assert.equal(buildIamSignInUrl({ redirectUrl: '' }), 'https://hanzo.ai/login');
+    const cloudLlm = buildCloudDefaultLLMConfig('https://api.hanzo.ai/');
+    assert.equal(cloudLlm.provider, 'hanzo_cloud');
+    assert.equal(cloudLlm.baseUrl, 'https://api.hanzo.ai/v1');
+    assert.equal(cloudLlm.model, 'enso-auto');
+    assert.equal(cloudLlm.ready, true);
+  });
+
+  test('doctor() skips /tools on hanzo-cloud so initial boot emits zero 404s', async () => {
+    const requested: string[] = [];
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      requested.push(String(input));
+      return new Response(JSON.stringify({ status: 'ok', backend: 'hanzo-cloud' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    try {
+      const rep = await cyberApi.doctor({
+        health: { status: 'ok', backend: 'hanzo-cloud', flag: 'beta.cyber' },
+      });
+      assert.deepEqual(requested, []);
+      assert.equal(rep.status, 'ready');
+      assert.equal(rep.runtime, 'hanzo-cloud');
+      assert.equal(rep.mcpToolCount, 0);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
   });
 });

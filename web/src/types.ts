@@ -242,6 +242,16 @@ export interface CyberDoctorCheck {
   detail: string;
 }
 
+export interface CyberHealth {
+  status: string;
+  backend?: string;
+  mode?: string;
+  flag?: string;
+  routerReady?: boolean;
+  sandboxReady?: boolean;
+  probeReady?: boolean;
+}
+
 export interface CyberDoctorReport {
   status: 'ready' | 'degraded';
   version: string;

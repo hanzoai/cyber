@@ -708,13 +708,13 @@ export function App() {
             flexWrap="wrap"
             minW={0}
           >
-            <XStack items="center" gap="$2.5" flex={1} minW={0}>
+            <XStack data-slot="cyber-auth-prompt-copy" items="center" gap="$2.5" flex={1} minW={220} maxW="100%">
               <Shield size={18} strokeWidth={2} color="var(--color-ink)" aria-hidden style={{ flexShrink: 0 }} />
               <Text fontSize="$3" color="$ink">
                 Sign in with Hanzo to manage cyber engagements and live scans.
               </Text>
             </XStack>
-            <XStack gap="$2" flexWrap="wrap">
+            <XStack data-slot="cyber-auth-prompt-actions" gap="$2" flexWrap="wrap">
               <Button
                 size="sm"
                 variant="default"
